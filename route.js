@@ -1,4 +1,4 @@
-// Percurso: PR16 CVL, Rota das Canadas de Unhais. Altitudes EU-DEM 25 m; ver research/route.md.
+// Subida de Unhais da Serra à Torre. Altitudes EU-DEM 25 m.
 window.ROUTE = {
   start: {"name": "Unhais da Serra", "alt": 658},
   end: {"name": "Torre", "alt": 1993},
@@ -53,15 +53,15 @@ window.ROUTE = {
   pois: [
     {"id": "igreja", "name": "Igreja de Santo Aleixo", "km": 0.05, "alt": 660, "sprite": "church", "blurb": "A igreja matriz é dedicada a Santo Aleixo, padroeiro festejado no quarto domingo de julho.", "source": "https://pt.wikipedia.org/wiki/Unhais_da_Serra", "approx": true},
     {"id": "h2otel", "name": "H2otel e termas", "km": 0.93, "alt": 693, "sprite": "hotel", "blurb": "No Aquadome juntam-se termas e spa, com uma piscina exterior aquecida virada para o vale glaciar.", "source": "https://caras.pt/lifestyle/2012-07-20-unhais-da-serra-h2otel/", "approx": true},
-    {"id": "canadas", "name": "Canadas de Unhais", "km": 1.35, "alt": 745, "sprite": "sheepfold", "blurb": "As canadas são os velhos caminhos dos rebanhos, que ligavam a vila às pastagens da serra.", "source": "https://freguesiaunhaisdaserra.pt/uploads/pr16_cvl_folheto.pdf", "approx": true},
-    {"id": "central-coucinhos", "name": "Central dos Coucinhos", "km": 1.8, "alt": 786, "sprite": "powerhouse", "blurb": "A primeira das quatro centrais hidroelétricas assinaladas na Rota das Canadas (PR16).", "source": "https://freguesiaunhaisdaserra.pt/uploads/pr16_cvl_folheto.pdf", "approx": true},
-    {"id": "central-alforfa", "name": "Central da Alforfa", "km": 2.6, "alt": 812, "sprite": "powerhouse", "blurb": "A ribeira de Alforfa foi das primeiras a ver as suas águas aproveitadas para produzir eletricidade.", "source": "https://freguesiaunhaisdaserra.pt/uploads/pr16_cvl_folheto.pdf", "approx": true},
-    {"id": "vale-alforfa", "name": "Vale glaciário de Alforfa", "km": 3.6, "alt": 910, "sprite": "viewpoint", "blurb": "Na última glaciação, o glaciar deste vale chegou a ter 5,8 km de comprimento e 240 m de espessura.", "source": "https://freguesiaunhaisdaserra.pt/uploads/pr16_cvl_folheto.pdf", "approx": true},
-    {"id": "central-pedra-figueira", "name": "Central da Pedra da Figueira", "km": 4.48, "alt": 1009, "sprite": "powerhouse", "blurb": "Terceira central da subida. A partir daqui o trilho continua a ganhar altura pelo vale de Alforfa.", "source": "https://freguesiaunhaisdaserra.pt/uploads/pr16_cvl_folheto.pdf", "approx": true},
-    {"id": "central-covao-ferro", "name": "Central do Covão do Ferro", "km": 7.8, "alt": 1346, "sprite": "powerhouse", "blurb": "A central mais alta do percurso, abaixo da Barragem Padre Alfredo.", "source": "https://freguesiaunhaisdaserra.pt/uploads/pr16_cvl_folheto.pdf", "approx": true},
+    {"id": "canadas", "name": "Canadas de Unhais", "km": 1.35, "alt": 745, "sprite": "sheepfold", "blurb": "As canadas são os velhos caminhos dos rebanhos, que ligavam a vila às pastagens da serra.", "approx": true},
+    {"id": "central-coucinhos", "name": "Central dos Coucinhos", "km": 1.8, "alt": 786, "sprite": "powerhouse", "blurb": "A primeira das quatro centrais hidroelétricas desta subida.", "approx": true},
+    {"id": "central-alforfa", "name": "Central da Alforfa", "km": 2.6, "alt": 812, "sprite": "powerhouse", "blurb": "A ribeira de Alforfa foi das primeiras a ver as suas águas aproveitadas para produzir eletricidade.", "approx": true},
+    {"id": "vale-alforfa", "name": "Vale glaciário de Alforfa", "km": 3.6, "alt": 910, "sprite": "viewpoint", "blurb": "Na última glaciação, o glaciar deste vale chegou a ter 5,8 km de comprimento e 240 m de espessura.", "approx": true},
+    {"id": "central-pedra-figueira", "name": "Central da Pedra da Figueira", "km": 4.48, "alt": 1009, "sprite": "powerhouse", "blurb": "Terceira central da subida. A partir daqui o caminho continua a ganhar altura pelo vale de Alforfa.", "approx": true},
+    {"id": "central-covao-ferro", "name": "Central do Covão do Ferro", "km": 7.8, "alt": 1346, "sprite": "powerhouse", "blurb": "A central mais alta da subida, abaixo da Barragem Padre Alfredo.", "approx": true},
     {"id": "barragem-covao-ferro", "name": "Barragem Padre Alfredo", "km": 9.13, "alt": 1561, "sprite": "dam", "blurb": "Também chamada barragem do Covão do Ferro, fica junto a um circo escavado pelo gelo. Tem 32,5 m de altura e ficou pronta em 1956.", "source": "https://cnpgb.apambiente.pt/gr_barragens/gbingles/FichasIng/CovaodoFerrofichaIng.htm", "approx": true},
-    {"id": "circo-covao-ferro", "scenery": true, "name": "Circo glaciário do Covão do Ferro", "km": 9.45, "alt": 1641, "sprite": "glacier", "blurb": "O gelo escavou aqui um circo glaciário. É o último grande ponto de interesse antes do planalto.", "source": "https://freguesiaunhaisdaserra.pt/uploads/pr16_cvl_folheto.pdf", "approx": true},
-    {"id": "terroeiro", "name": "Alto do Terroeiro", "km": 9.8, "alt": 1733, "sprite": "rock", "blurb": "Este cume fica ao lado do trilho. O folheto do PR16 dá-lhe 1784 m de altitude.", "source": "https://freguesiaunhaisdaserra.pt/uploads/pr16_cvl_folheto.pdf", "approx": true},
+    {"id": "circo-covao-ferro", "scenery": true, "name": "Circo glaciário do Covão do Ferro", "km": 9.45, "alt": 1641, "sprite": "glacier", "blurb": "O gelo escavou aqui um circo glaciário. É o último grande ponto de interesse antes do planalto.", "approx": true},
+    {"id": "terroeiro", "name": "Alto do Terroeiro", "km": 9.8, "alt": 1733, "sprite": "rock", "blurb": "O cume fica mesmo ao lado do caminho, a 1784 m de altitude.", "approx": true},
     {"id": "torre", "name": "Torre", "km": 12.3, "alt": 1993, "sprite": "tower", "blurb": "Chegaste aos 1993 m! Diz-se que D. João VI mandou erguer aqui um monumento para chegar aos 2000 m.", "source": "https://pt.wikipedia.org/wiki/Torre_(Serra_da_Estrela)", "approx": false}
   ]
 };
