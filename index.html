@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<title>Subida à Estrela</title>
+<meta name="description" content="Responde a 10 perguntas e sobe de Unhais da Serra até à Estrela, a 1993 metros.">
+<meta property="og:title" content="Subida à Estrela">
+<meta property="og:description" content="Responde a 10 perguntas e sobe de Unhais da Serra até à Estrela, a 1993 metros.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+/* Colours, radius and fonts come from the chosen style in art.js (game.js sets the variables). These are fallbacks. */
+:root{--bg:#f3e6cc;--panel:#fff8ea;--ink:#22313f;--muted:#56616b;--accent:#a63d1f;--accent-ink:#fff;--good:#2c6a3f;--bad:#a5281f;--radius:12px;
+--display:system-ui,sans-serif;--body:system-ui,sans-serif;--line:color-mix(in srgb,var(--ink) 26%,transparent);
+--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.4 var(--body);overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+h1,h2,h3,p,ol,ul{margin:0;padding:0}ol,ul{list-style:none}
+h1,h2,h3{font-family:var(--display);line-height:1.1;font-weight:700;text-wrap:balance}
+[tabindex="-1"]:focus{outline:none}
+button,input,textarea{font:inherit;color:inherit}
+button{min-height:48px;padding:8px 16px;border:2px solid var(--line);border-radius:var(--radius);background:var(--panel);cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;overflow-wrap:anywhere}
+button.main{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-family:var(--display);font-weight:700;font-size:calc(18px*var(--dk,1))}
+button.small{min-height:44px;padding:6px 12px;font-size:14px}
+button:active{transform:translateY(1px)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+input[type=text],textarea{width:100%;min-height:48px;padding:10px 14px;border:2px solid var(--line);border-radius:var(--radius);background:var(--bg);font-size:16px}
+input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
+label{display:block;font-weight:600}
+.muted{color:var(--muted)}.row{display:flex;gap:10px}.row>*{flex:1}
+.num{font-variant-numeric:tabular-nums}
+
+#app{position:fixed;inset:0;height:100dvh;display:grid;grid-template-rows:minmax(0,45fr) minmax(0,55fr)}
+#scene{position:relative;overflow:hidden}
+#canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#title{position:absolute;inset:calc(var(--st) + 20px) 16px auto;text-align:center;font-size:var(--title,40px);white-space:nowrap;color:var(--on-sky,var(--ink))}
+#hud{position:absolute;inset:calc(var(--st) + 10px) calc(var(--sr) + 10px) auto calc(var(--sl) + 10px);display:flex;justify-content:space-between;align-items:center;gap:8px}
+.chip{background:var(--panel);border-radius:var(--radius);padding:5px 11px;font-weight:700;font-size:15px;line-height:1.3;white-space:nowrap}
+#alt{font-family:var(--display);font-size:calc(20px*var(--dk,1));line-height:1.15}
+#toast{position:absolute;top:calc(var(--st) + 54px);left:0;right:0;margin:auto;width:min(420px,calc(100% - 20px));background:var(--panel);border-radius:var(--radius);padding:8px 12px;font-size:13px;line-height:1.35;pointer-events:none;opacity:0;transform:translateY(-8px);transition:opacity .25s,transform .25s;visibility:hidden}
+#toast.on{opacity:1;transform:none;visibility:visible}
+#toast b{font-size:15px}
+#profile{position:absolute;left:0;right:0;bottom:8px;margin:auto;width:min(420px,calc(100% - 20px));height:46px;background:var(--panel);border-radius:var(--radius);padding:5px 6px;display:block;overflow:visible}
+#profile .base{fill:color-mix(in srgb,var(--ink) 20%,var(--panel))}#profile .done{fill:var(--accent)}
+#profile circle{fill:var(--panel);stroke:var(--ink);stroke-width:2.5}
+
+#card{background:var(--panel);overflow:hidden;position:relative}
+.screen{height:100%;max-width:640px;margin:auto;padding:14px calc(var(--sr) + 16px) calc(var(--sb) + 14px) calc(var(--sl) + 16px);display:flex;flex-direction:column;gap:12px;overflow-y:auto}
+#start{justify-content:center}
+#start form{display:grid;gap:12px}#start label{margin-bottom:6px}
+.err{color:var(--bad);font-weight:600;font-size:15px}
+#play{gap:10px}
+#clock{display:flex;align-items:center;gap:10px;font-weight:700;flex:none}
+#clock div{flex:1;height:8px;border-radius:9px;background:color-mix(in srgb,var(--ink) 16%,transparent);overflow:hidden}
+#clock i{display:block;height:100%;background:var(--accent);transform-origin:left}
+#clock span{min-width:4ch;text-align:right;font-size:15px}
+#clock.low i{background:var(--bad)}#clock.low span{color:var(--bad)}
+#q{font-family:var(--body);font-size:clamp(18px,5.2vw,23px);line-height:1.2}#q.long{font-size:17px}
+#verdict{font-family:var(--display);font-size:calc(22px*var(--dk,1));font-weight:700;line-height:1.15}
+#options{display:grid;gap:8px;margin-top:auto}
+#options button{width:100%;text-align:left;line-height:1.25;font-weight:600;padding:8px 14px}
+#options button:disabled{cursor:default;opacity:1;color:inherit}
+#options button.right{background:var(--good);border-color:var(--good);color:var(--panel)}
+#options button.wrong{border-color:var(--bad);color:var(--bad)}#options .wrong span{text-decoration:line-through}
+#options small{display:block;font-size:13px;font-weight:400}
+#play.fb #options{margin-top:0}#info{font-size:15px}#next{margin-top:auto;flex:none}
+#result{text-align:center}#result .big{font-family:var(--display);font-size:56px;line-height:1;font-weight:700;color:var(--accent)}
+#code{font:600 14px/1.5 ui-monospace,Menlo,Consolas,monospace;background:var(--bg);border-radius:var(--radius);padding:10px;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all;text-align:left}
+#result .row{margin-top:auto}
+
+.over{position:fixed;inset:0;height:100dvh;background:var(--bg);z-index:5;overflow-y:auto;overscroll-behavior:contain}
+.over>div{max-width:680px;margin:auto;padding:calc(var(--st) + 14px) calc(var(--sr) + 16px) calc(var(--sb) + 28px) calc(var(--sl) + 16px);display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.head{display:flex;align-items:center;justify-content:space-between;gap:12px}.head h2{font-size:calc(28px*var(--dk,1))}#rtitle{font-size:calc(24px*var(--dk,1))}.head button{flex:none}
+.tabs button{padding:6px 8px;font-size:15px;font-weight:600}
+.tabs [aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--panel)}
+.list li{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.list .rank{font-family:var(--display);font-weight:700;font-size:calc(20px*var(--dk,1))}
+.list .who{font-weight:600;overflow-wrap:anywhere}.list .who small{display:block;font-weight:400;color:var(--muted);font-size:14px}
+.list .pts{font-family:var(--display);font-weight:700;font-size:calc(20px*var(--dk,1));text-align:right}
+.list li.me{background:var(--panel);box-shadow:-10px 0 0 var(--panel),10px 0 0 var(--panel)}
+.list.plain li{grid-template-columns:minmax(0,1fr) auto}
+.ask{grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.ask p{flex:1 1 160px}
+#qopts{display:grid;gap:8px}#qopts>div{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center}
+#qopts input[type=radio]{width:24px;height:24px;margin:10px;accent-color:var(--accent)}
+.ok{color:var(--good);font-weight:600}
+
+@media (min-height:760px) and (max-width:899px){#options button{min-height:54px}}
+@media (max-height:700px){#app{grid-template-rows:minmax(0,38fr) minmax(0,62fr)}.screen{gap:8px;padding-top:10px;padding-bottom:calc(var(--sb) + 10px)}#play button{min-height:44px}#options{gap:6px}#profile{height:36px;bottom:5px}#title{top:calc(var(--st) + 10px)}#result .big{font-size:44px}}
+@media (min-width:900px){#app{grid-template-rows:minmax(0,58fr) minmax(0,42fr)}#options{grid-template-columns:1fr 1fr}.screen{max-width:760px}}
+@media (orientation:landscape) and (max-height:560px){#app{grid-template:minmax(0,1fr)/minmax(0,1fr) minmax(0,1fr)}#options{grid-template-columns:minmax(0,1fr)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main id="app">
+  <div id="scene">
+    <canvas id="canvas" role="img" aria-label="Um caminhante a subir de Unhais da Serra até à Estrela"></canvas>
+    <h1 id="title" tabindex="-1">Subida à Estrela</h1>
+    <div id="hud" hidden>
+      <span class="chip num" id="alt"></span>
+      <span class="chip num" id="count"></span>
+      <span class="chip num" id="pts"></span>
+    </div>
+    <div id="toast" role="status"><b></b> <span></span></div>
+    <svg id="profile" aria-hidden="true" hidden></svg>
+  </div>
+  <div id="card">
+    <section class="screen" id="start">
+      <form id="startform" novalidate>
+        <p>Responde a 10 perguntas e sobe de Unhais da Serra até aos 1993 metros. Tens 15 segundos para cada uma.</p>
+        <div><label for="name">O teu nome</label>
+        <input type="text" id="name" maxlength="40" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="go" aria-describedby="nameerr"></div>
+        <p class="muted" style="margin:0">O nome aparece na classificação, que é pública. Podes usar uma alcunha.</p>
+        <p class="err" id="nameerr" role="alert" hidden></p>
+        <button class="main" type="submit">Começar</button>
+      </form>
+      <div class="row"><button type="button" data-open="board">Classificação</button></div>
+    </section>
+    <section class="screen" id="play" hidden>
+      <div id="clock"><div><i></i></div><span class="num"></span></div>
+      <p id="verdict" tabindex="-1" hidden></p>
+      <h2 id="q" tabindex="-1"></h2>
+      <div id="options"></div>
+      <p id="info" hidden></p>
+      <button class="main" id="next" type="button" hidden>Continuar</button>
+    </section>
+    <section class="screen" id="result" hidden>
+      <h2 id="rtitle" tabindex="-1"></h2>
+      <div><p class="big num" id="rpoints"></p><p id="rdetail"></p></div>
+      <p id="rsave" role="status"></p>
+      <button type="button" id="retry" hidden>Tentar de novo</button>
+      <div class="row"><button type="button" class="main" id="again">Jogar outra vez</button><button type="button" data-open="board">Classificação</button></div>
+    </section>
+  </div>
+</main>
+
+<section class="over" id="board" hidden aria-labelledby="boardh"><div>
+  <div class="head"><h2 id="boardh" tabindex="-1">Classificação</h2><button type="button" data-close>Fechar</button></div>
+  <div class="row tabs"><button type="button" id="tabbest">Melhor por jogador</button><button type="button" id="taball">Todas as partidas</button></div>
+  <p id="boardnote" class="muted" role="status"></p>
+  <ol class="list" id="boardlist"></ol>
+</div></section>
+
+<script src="route.js"></script>
+<script src="questions.js"></script>
+<script src="art.js"></script>
+<script src="config.js"></script>
+<script src="store.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
