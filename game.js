@@ -10,9 +10,10 @@ const Scene = window.Scene = (function () {
   const SEG = 560, STEP = 4, PAD = 900; // world units (hiker = 64 high); one question = SEG units
   const W = SEG * Rules.N;
   let cv, ctx, art, route, S = 1, dpr = 1, vw = 0, vh = 0;
-  let heights, pois, props, flocks, sprites = {}, layers = [], clouds, flakes;
+  let heights, pois, props, homes, flocks, sprites = {}, layers = [], clouds, flakes;
   let x = 0, target = 0, pace = 1, mood = "", moodT = 0, stride = 0, clock = 0, calm = false, dirty = true;
   let onPass = null, passed = new Set();
+  let folk = [], group = []; // neighbours: every kind there is, and those climbing with the player
   const cache = new Map();
 
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -90,6 +91,9 @@ const Scene = window.Scene = (function () {
       const key = can[Math.floor(r() * can.length)], sp = art.sprites[key], scale = 0.8 + r() * 0.4;
       if (free(wx, sp.w * scale)) props.push({ key, x: wx, scale, half: /^tree/.test(key) ? 7 : sp.w * scale * 0.4 });
     }
+    // The village around the church, set back from the trail
+    homes = [{ x: -168, k: 0.92 }, { x: pois[0].x + 205, k: 0.8 }].filter(() => art.sprites.village);
+    props = props.filter(q => q.x < -330 || q.x > pois[0].x + 330 || (q.x > pois[0].x + 80 && q.x < pois[0].x + 100));
     flocks = [];
     for (const at of [0.3, 0.5, 0.66]) { // each flock on the gentlest free stretch nearby
       let best = null;
@@ -131,6 +135,7 @@ const Scene = window.Scene = (function () {
       const one = q => Object.assign(load(q.svg, q.w, q.h), { ax: q.ax, ay: q.ay, k: 1 });
       sprites[key] = Array.isArray(sp) ? sp.map(one) : one(sp);
     }
+    folk = (art.folk || []).map(q => { const one = z => Object.assign(load(z.svg, z.w, z.h), { ax: z.ax, ay: z.ay, k: 1 }); return { who: q.who, k: q.k, walk: q.walk.map(one), idle: one(q.idle), cheer: one(q.cheer) }; });
     for (const l of art.layers) layers.push(Object.assign(load(l.svg, l.w, l.h), { k: 1, layer: true, parallax: l.parallax, y: l.y }));
   }
   function resize() {
@@ -141,7 +146,7 @@ const Scene = window.Scene = (function () {
     const s = clamp(Math.min(vh / 370, vw / 330), 0.72, 2.1);
     const again = s !== S || !raster.dpr || raster.dpr !== dpr;
     S = s; raster.dpr = dpr;
-    if (again) { for (const k in sprites) [].concat(sprites[k]).forEach(raster); layers.forEach(raster); }
+    if (again) { for (const k in sprites) [].concat(sprites[k]).forEach(raster); layers.forEach(raster); for (const q of folk) [...q.walk, q.idle, q.cheer].forEach(raster); }
     cache.clear(); dirty = true;
     render();
   }
@@ -153,6 +158,32 @@ const Scene = window.Scene = (function () {
     if (l > vw || l + sp.w * k < 0) return;
     if (flip) { ctx.save(); ctx.translate(sx, 0); ctx.scale(-1, 1); ctx.drawImage(sp.c, -sp.ax * k, sy - sp.ay * k, sp.w * k, sp.h * k); ctx.restore(); }
     else ctx.drawImage(sp.c, l, sy - sp.ay * k, sp.w * k, sp.h * k);
+  }
+  // Lettering is drawn here because an SVG image cannot use the page's fonts
+  function lettering(text, sx, sy, w, h, colour) {
+    ctx.save(); ctx.fillStyle = colour; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    ctx.font = `400 100px ${art.fonts.display}`;
+    const m = ctx.measureText(text), k = Math.min(w / m.width, h / 72);
+    ctx.font = `400 ${100 * k}px ${art.fonts.display}`;
+    ctx.fillText(text, sx, sy + 36 * k); ctx.restore();
+  }
+  const toScreen = (wx, wy, cam) => [(wx - cam.x) * S + cam.sx, cam.sy - (wy - cam.y) * S];
+  function townSign(cam) {
+    const [sx, sy] = toScreen(-82, groundY(-82) - 3, cam), w = 112 * S, h = 34 * S, top = sy - 74 * S;
+    if (sx + w < 0) return;
+    ctx.fillStyle = "#46646C"; for (const d of [-36, 33]) ctx.fillRect(sx + d * S, top + h - 2, 4 * S, sy - top - h + 4);
+    ctx.fillStyle = art.ui.ink; ctx.fillRect(sx - w / 2, top, w, h);
+    ctx.fillStyle = art.ui.panel; ctx.fillRect(sx - w / 2 + 2.5 * S, top + 2.5 * S, w - 5 * S, h - 5 * S);
+    lettering("UNHAIS DA SERRA", sx, top + h / 2, w - 16 * S, h - 14 * S, art.ui.ink);
+  }
+  function summitBanner(cam) {
+    const [sx, sy] = toScreen(W + 28, groundY(W + 28), cam), w = 96 * S, h = 30 * S, top = sy - 124 * S;
+    if (sx - w > vw) return;
+    ctx.fillStyle = "#6B3A20"; ctx.fillRect(sx - 1.5 * S, top - 5 * S, 3.5 * S, sy - top + 7 * S);
+    const wave = calm ? 0 : Math.sin(clock * 2.4) * 2.5 * S, l = sx - w;
+    ctx.beginPath(); ctx.moveTo(sx, top); ctx.quadraticCurveTo(sx - w / 2, top + wave, l, top); ctx.lineTo(l + 9 * S, top + h / 2); ctx.lineTo(l, top + h); ctx.quadraticCurveTo(sx - w / 2, top + h + wave, sx, top + h); ctx.closePath();
+    ctx.fillStyle = art.ui.accent; ctx.fill();
+    lettering("UNHAIS", sx - w / 2 + 3 * S, top + h / 2 + wave / 2, w - 30 * S, h - 11 * S, art.ui.panel);
   }
   const memo = (kind, p) => { const id = kind + Math.round(p * 100); if (!cache.has(id)) cache.set(id, art[kind](Math.round(p * 100) / 100)); return cache.get(id); };
 
@@ -183,9 +214,10 @@ const Scene = window.Scene = (function () {
     // Behind the ground line, so slopes hide the feet of trees and buildings
     const lean = q => Math.min(groundY(q.x - q.half), groundY(q.x), groundY(q.x + q.half));
     const near = (wx, m) => { const sx = (wx - x) * S + cam.sx; return sx > -m * S && sx < vw + m * S; };
+    for (const q of homes) if (near(q.x, 220)) put(sprites.village, q.x, Math.min(groundY(q.x - 60), groundY(q.x + 60)), cam, q.k);
     for (const q of props) if (near(q.x, 160)) put(sprites[q.key], q.x, lean(q), cam, q.scale);
     for (const q of pois) if (near(q.x, 320)) put(sprites[q.sprite], q.x, q.y, cam);
-    put(sprites.flag, W + 26, groundY(W + 26), cam);
+    summitBanner(cam); townSign(cam);
 
     // Ground
     const wl = x - cam.sx / S, wr = wl + vw / S;
@@ -214,6 +246,13 @@ const Scene = window.Scene = (function () {
       put(sprites[q.key], q.x, groundY(q.x) + hop - 2, cam, 1, q.t > 5);
     }
 
+    // Neighbours, a step behind; newcomers run up from the left
+    for (let i = group.length - 1; i >= 0; i--) {
+      const q = group[i], f = folk[q.kind], wx = x - q.gap, moving = q.gap > q.slot + 1 || (!mood && x < target - 0.5);
+      const joy = mood === "cheer" && q.gap <= q.slot + 1;
+      const hop = joy && !calm ? Math.abs(Math.sin(moodT * 8 + i)) * 8 : 0;
+      put(joy ? f.cheer : moving ? f.walk[Math.floor((stride + q.run) / 15 + i) % 4] : f.idle, wx, groundY(wx) + hop - 1, cam, f.k);
+    }
     // Hiker
     let key = sprites.hiker_idle, back = 0, up = 0;
     if (mood === "slip") { key = sprites.hiker_slip; back = Math.sin(Math.min(1, moodT / 0.45) * Math.PI / 2) * 12; }
@@ -244,6 +283,7 @@ const Scene = window.Scene = (function () {
       return;
     }
     clock += dt;
+    for (const q of group) if (q.gap > q.slot) { const d = Math.min(q.gap - q.slot, 230 * dt); q.gap -= d; q.run += d; }
     if (mood) { moodT += dt; if (moodT > (mood === "slip" ? 0.95 : x >= W ? 2.6 : 0.75)) { mood = ""; } }
     if (!mood && x < target) {
       const v = 215 * pace * (target - x > SEG * 1.05 ? 2.4 : 1);
@@ -263,9 +303,17 @@ const Scene = window.Scene = (function () {
       new ResizeObserver(resize).observe(cv);
     },
     // progress 0..1: puts the hiker there without walking or announcing landmarks
-    place(p) { x = target = p * W; mood = ""; passed = new Set(pois.filter(q => p > 0 && q.x - 20 <= x).map(q => q.id)); dirty = true; },
+    place(p) { x = target = p * W; mood = ""; group = []; passed = new Set(pois.filter(q => p > 0 && q.x - 20 <= x).map(q => q.id)); dirty = true; },
     begin() { checkPassed(); },
     advance(p, right) { target = p * W; pace = right ? 1.15 : 0.8; mood = right ? "cheer" : "slip"; moodT = 0; dirty = true; },
+    // One more neighbour joins. Returns who it is.
+    join() {
+      if (!folk.length) return "";
+      const i = group.length, kind = i % folk.length, slot = 27 + i * 16;
+      group.push({ kind, slot, gap: calm ? slot : slot + 230, run: 0 }); dirty = true;
+      return folk[kind].who;
+    },
+    redraw() { dirty = true; },
     step, altitude,
     progress: () => x / W,
     where: q => q.x / W,
@@ -285,6 +333,7 @@ const Scene = window.Scene = (function () {
     get(k, d) { try { const v = localStorage.getItem("subida:" + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem("subida:" + k, JSON.stringify(v)); } catch (e) { /* private mode: play on */ } }
   };
+  const TITLE = "És mesmo de Unhais?";
   const fmt = n => String(n).replace(/\B(?=(\d{3})+$)/g, "\u202f");
   const day = iso => new Date(iso).toLocaleDateString("pt-PT", { day: "numeric", month: "short", year: "numeric" });
   const clockText = s => s < 60 ? s + " s" : Math.floor(s / 60) + " min " + (s % 60) + " s";
@@ -318,7 +367,7 @@ const Scene = window.Scene = (function () {
   }
   // Display fonts differ a lot in width: scale them to the body font, and fit the title on one line.
   function fitType() {
-    const r = document.documentElement.style, cs = getComputedStyle(document.documentElement), g = document.createElement("canvas").getContext("2d"), text = "Subida à Estrela";
+    const r = document.documentElement.style, cs = getComputedStyle(document.documentElement), g = document.createElement("canvas").getContext("2d"), text = TITLE;
     const width = v => { g.font = "700 100px " + cs.getPropertyValue(v); return g.measureText(text).width; };
     const d = width("--display"), room = $("scene").clientWidth - 40;
     r.setProperty("--dk", Math.min(1.4, Math.max(0.8, width("--body") / d)).toFixed(3));
@@ -346,7 +395,7 @@ const Scene = window.Scene = (function () {
     }
   }
   const queue = []; let toastEnd = 0;
-  function landmark(q) { queue.push(q); }
+  function landmark(q) { if (screen !== "result") queue.push(q); }
   function toastTick(now) {
     if (now < toastEnd && !(queue.length && now > toastEnd - 3500)) return;
     // Someone tapping fast can outrun the notes: skip landmarks left more than one question behind.
@@ -364,7 +413,7 @@ const Scene = window.Scene = (function () {
   function go(name, focus) {
     screen = name;
     for (const s of ["start", "play", "result"]) show($(s), s === name);
-    show($("title"), name === "start"); show($("hud"), name !== "start"); show($("profile"), name !== "start");
+    show($("head"), name === "start"); show($("hud"), name !== "start"); show($("profile"), name !== "start");
     if (focus !== false) ({ start: $("title"), play: $("q"), result: $("rtitle") })[name].focus({ preventScroll: true });
   }
   function open(name) {
@@ -406,7 +455,7 @@ const Scene = window.Scene = (function () {
     const q = run.q;
     run.asked.push(q.q); box.set("last", run.asked); // the next game prefers other questions
     $("play").classList.remove("fb"); $("play").scrollTop = 0;
-    for (const id of ["verdict", "info", "next"]) show($(id), false);
+    for (const id of ["verdict", "info", "note", "next"]) show($(id), false);
     show($("clock"), true);
     $("q").textContent = q.q; $("q").classList.toggle("long", q.q.length > 90);
     $("options").replaceChildren(...q.options.map((o, i) => { const b = el("button", o); b.type = "button"; b.onclick = () => answer(i); return b; }));
@@ -439,10 +488,13 @@ const Scene = window.Scene = (function () {
     mine.points += gained; mine.correct += ok ? 1 : 0; mine.answers.push({ q: q.q, a, ms });
     mine.reply = { correct: ok, gained, streak: mine.streak, info: ok ? c.info : "" };
     mine.phase = "feedback";
+    mine.reply.note = ok ? joined(Scene.join(), mine.correct) : a === null ? "O tempo fugiu. À próxima é mais depressa." : ASK[mine.i % ASK.length];
     Scene.advance((mine.i + 1) / N, ok);
     if (mine.i === N - 1) finish();
     feedback();
   }
+  const ASK = ["Esta é para perguntar aos mais velhos.", "Dá uma volta pela vila e pergunta.", "Alguém lá em casa há de saber.", "Boa pergunta para levar ao café."];
+  const joined = (who, n) => !who ? "" : who + " junta-se à subida. " + (n === 1 ? "Já não vais só." : "Já são " + n + " contigo.");
   function feedback() {
     const q = run.q, r = run.reply, v = $("verdict");
     $("play").classList.add("fb"); $("play").scrollTop = 0; show($("clock"), false);
@@ -457,6 +509,7 @@ const Scene = window.Scene = (function () {
     }
     $("options").replaceChildren(...list);
     $("info").textContent = r.info || ""; show($("info"), !!r.info);
+    $("note").textContent = r.note || ""; show($("note"), !!r.note);
     $("next").textContent = run.i === N - 1 ? "Ver resultado" : "Continuar"; show($("next"), true);
     $("count").textContent = (run.i + 1) + " de " + N; $("pts").textContent = fmt(run.points) + " pts";
     armedAt = performance.now() + 700;
@@ -466,7 +519,7 @@ const Scene = window.Scene = (function () {
   function next() {
     if (!run || performance.now() < armedAt) return;
     if (run.phase !== "feedback") return;
-    if (run.i === N - 1) { run.phase = "done"; go("result"); return result(); }
+    if (run.i === N - 1) { run.phase = "done"; clearToast(); go("result"); return result(); }
     Object.assign(run, { q: run.qs[run.i + 1], i: run.i + 1, phase: "question", elapsed: 0, chosen: null, reply: null });
     question();
   }
@@ -485,12 +538,35 @@ const Scene = window.Scene = (function () {
     } else mine.saved = r.reason === "network" ? "Sem ligação à classificação. A pontuação será enviada quando voltares a abrir o jogo." : "Não foi possível guardar a pontuação na classificação.";
     if (run === mine && mine.phase === "done") result();
   }
+  const LEVELS = [
+    [10, "De Unhais, de gema!", "Tudo certo. A vila inteira subiu contigo."],
+    [8, "Gente da casa", "Conheces a vila como poucos."],
+    [5, "Já és da terra", "Falta pouco para saberes as histórias todas."],
+    [2, "Visita de domingo", "Já reconheces umas caras. Volta mais vezes."],
+    [0, "De passagem", "Está na hora de vires conhecer Unhais."]
+  ];
+  const level = n => LEVELS.find(l => n >= l[0]);
+  async function share() {
+    const e = run && run.entry, b = $("share"), url = location.origin + location.pathname;
+    if (!e) return;
+    const text = "Acertei " + e.correct + " de " + e.total + " no quiz de Unhais da Serra: «" + level(e.correct)[1] + "». E tu, és mesmo de Unhais?";
+    try {
+      if (navigator.share) return await navigator.share({ title: TITLE, text, url });
+      await navigator.clipboard.writeText(text + " " + url); b.textContent = "Convite copiado";
+    } catch (err) {
+      if (err && err.name === "AbortError") return; // closed the share sheet
+      b.textContent = "Não foi possível partilhar";
+    }
+    setTimeout(() => { b.textContent = "Desafiar amigos"; }, 2500);
+  }
   function keep(entry) { box.set("results", [entry, ...box.get("results", []).filter(x => x && x.runId !== entry.runId)].slice(0, 50)); }
   function result() {
     const e = run.entry;
     $("rtitle").textContent = "Chegaste à Estrela, " + e.name + "!";
+    const l = level(e.correct);
+    $("rlevel").textContent = l[1]; $("rline").textContent = l[2];
     $("rpoints").textContent = fmt(e.points);
-    $("rdetail").textContent = "pontos, com " + e.correct + " de " + e.total + " respostas certas em " + clockText(e.seconds);
+    $("rdetail").textContent = "pontos, " + e.correct + " de " + e.total + " certas em " + clockText(e.seconds);
     $("rsave").textContent = run.saved;
   }
 
@@ -531,7 +607,7 @@ const Scene = window.Scene = (function () {
   /* ---------- wiring ---------- */
   $("startform").onsubmit = ev => { ev.preventDefault(); begin(); };
   $("next").onclick = next;
-  $("again").onclick = restart;
+  $("again").onclick = restart; $("share").onclick = share;
   $("tabbest").onclick = () => { boardMode = "best"; drawBoard(); };
   $("taball").onclick = () => { boardMode = "all"; drawBoard(); };
   document.querySelectorAll("[data-open]").forEach(b => { b.onclick = () => open(b.dataset.open); });

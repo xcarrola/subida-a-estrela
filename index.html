@@ -2,10 +2,17 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<title>Subida à Estrela</title>
-<meta name="description" content="Responde a 10 perguntas e sobe de Unhais da Serra até à Estrela, a 1993 metros.">
-<meta property="og:title" content="Subida à Estrela">
-<meta property="og:description" content="Responde a 10 perguntas e sobe de Unhais da Serra até à Estrela, a 1993 metros.">
+<title>És mesmo de Unhais? O quiz de Unhais da Serra</title>
+<meta name="description" content="10 perguntas sobre as pessoas, os lugares e as histórias de Unhais da Serra, numa subida da vila até à Estrela.">
+<meta property="og:title" content="És mesmo de Unhais?">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_PT">
+<meta property="og:url" content="https://xcarrola.github.io/subida-a-estrela/">
+<meta property="og:image" content="https://xcarrola.github.io/subida-a-estrela/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:description" content="10 perguntas sobre as pessoas, os lugares e as histórias de Unhais da Serra, numa subida da vila até à Estrela.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 /* Colours, radius and fonts come from the chosen style in art.js (game.js sets the variables). These are fallbacks. */
@@ -35,7 +42,9 @@ label{display:block;font-weight:600}
 #app{position:fixed;inset:0;height:100dvh;display:grid;grid-template-rows:minmax(0,45fr) minmax(0,55fr)}
 #scene{position:relative;overflow:hidden}
 #canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-#title{position:absolute;inset:calc(var(--st) + 20px) 16px auto;text-align:center;font-size:var(--title,40px);white-space:nowrap;color:var(--on-sky,var(--ink))}
+#head{position:absolute;inset:calc(var(--st) + 18px) 16px auto;text-align:center;color:var(--on-sky,var(--ink))}
+#title{font-size:var(--title,40px);line-height:1;white-space:nowrap}
+#head p{font-weight:700;font-size:clamp(16px,calc(var(--title,40px)*.3),24px);margin-top:4px}
 #hud{position:absolute;inset:calc(var(--st) + 10px) calc(var(--sr) + 10px) auto calc(var(--sl) + 10px);display:flex;justify-content:space-between;align-items:center;gap:8px}
 .chip{background:var(--panel);border-radius:var(--radius);padding:5px 11px;font-weight:700;font-size:15px;line-height:1.3;white-space:nowrap}
 #alt{font-family:var(--display);font-size:calc(20px*var(--dk,1));line-height:1.15}
@@ -65,14 +74,15 @@ label{display:block;font-weight:600}
 #options button.right{background:var(--good);border-color:var(--good);color:var(--panel)}
 #options button.wrong{border-color:var(--bad);color:var(--bad)}#options .wrong span{text-decoration:line-through}
 #options button.picked{border-color:var(--ink);background:var(--bg)}#options small{display:block;font-size:13px;font-weight:400}
-#play.fb #options{margin-top:0}#info{font-size:15px}#next{margin-top:auto;flex:none}
+#play.fb #options{margin-top:0}#info,#note{font-size:15px}#note{font-weight:600}#next{margin-top:auto;flex:none}
 #result{text-align:center}#result .big{font-family:var(--display);font-size:56px;line-height:1;font-weight:700;color:var(--accent)}
 #code{font:600 14px/1.5 ui-monospace,Menlo,Consolas,monospace;background:var(--bg);border-radius:var(--radius);padding:10px;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all;text-align:left}
+#rlevel{font-family:var(--display);font-size:calc(26px*var(--dk,1));line-height:1.1;color:var(--good)}#rtitle{font-family:var(--body);font-size:17px}
 #result .row{margin-top:auto}
 
 .over{position:fixed;inset:0;height:100dvh;background:var(--bg);z-index:5;overflow-y:auto;overscroll-behavior:contain}
 .over>div{max-width:680px;margin:auto;padding:calc(var(--st) + 14px) calc(var(--sr) + 16px) calc(var(--sb) + 28px) calc(var(--sl) + 16px);display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
-.head{display:flex;align-items:center;justify-content:space-between;gap:12px}.head h2{font-size:calc(28px*var(--dk,1))}#rtitle{font-size:calc(24px*var(--dk,1))}.head button{flex:none}
+.head{display:flex;align-items:center;justify-content:space-between;gap:12px}.head h2{font-size:calc(28px*var(--dk,1))}.head button{flex:none}
 .tabs button{padding:6px 8px;font-size:15px;font-weight:600}
 .tabs [aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--panel)}
 .list li{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
@@ -87,7 +97,7 @@ label{display:block;font-weight:600}
 .ok{color:var(--good);font-weight:600}
 
 @media (min-height:760px) and (max-width:899px){#options button{min-height:54px}}
-@media (max-height:700px){#app{grid-template-rows:minmax(0,38fr) minmax(0,62fr)}.screen{gap:8px;padding-top:10px;padding-bottom:calc(var(--sb) + 10px)}#play button{min-height:44px}#options{gap:6px}#profile{height:36px;bottom:5px}#title{top:calc(var(--st) + 10px)}#result .big{font-size:44px}}
+@media (max-height:700px){#app{grid-template-rows:minmax(0,38fr) minmax(0,62fr)}.screen{gap:8px;padding-top:10px;padding-bottom:calc(var(--sb) + 10px)}#play button{min-height:44px}#options{gap:6px}#profile{height:36px;bottom:5px}#head{top:calc(var(--st) + 8px)}#result .big{font-size:44px}}
 @media (min-width:900px) and (max-aspect-ratio:1/1){#app{grid-template-rows:minmax(0,58fr) minmax(0,42fr)}#options{grid-template-columns:1fr 1fr}.screen{max-width:760px}}
 @media (orientation:landscape) and (max-height:560px){#app{grid-template:minmax(0,1fr)/minmax(0,1fr) minmax(0,1fr)}#options{grid-template-columns:minmax(0,1fr)}}
 /* Wide screens: the climb on the left, the questions on the right */
@@ -102,7 +112,7 @@ label{display:block;font-weight:600}
 #play{gap:18px}#clock{margin-bottom:8px}
 #q{font-size:clamp(22px,2vw,30px)}#q.long{font-size:clamp(20px,1.6vw,24px)}
 #options{margin-top:6px;gap:12px}#options button{min-height:60px;font-size:18px;padding:10px 18px}
-#info{font-size:18px}#next,#result .row{margin-top:14px}#next{min-height:56px}
+#info,#note{font-size:18px}#next,#result .row{margin-top:14px}#next{min-height:56px}
 #start{font-size:18px}#result .big{font-size:84px}
 .chip{font-size:18px}#alt{font-size:calc(26px*var(--dk,1))}
 #toast{top:calc(var(--st) + 70px);font-size:15px;width:min(520px,calc(100% - 20px));padding:10px 16px}#toast b{font-size:17px}
@@ -117,7 +127,7 @@ label{display:block;font-weight:600}
 <main id="app">
   <div id="scene">
     <canvas id="canvas" role="img" aria-label="Um caminhante a subir de Unhais da Serra até à Estrela"></canvas>
-    <h1 id="title" tabindex="-1">Subida à Estrela</h1>
+    <div id="head"><h1 id="title" tabindex="-1">És mesmo de Unhais?</h1><p>O quiz de Unhais da Serra</p></div>
     <div id="hud" hidden>
       <span class="chip num" id="alt"></span>
       <span class="chip num" id="count"></span>
@@ -129,7 +139,7 @@ label{display:block;font-weight:600}
   <div id="card">
     <section class="screen" id="start">
       <form id="startform" novalidate>
-        <p>Responde a 10 perguntas e sobe de Unhais da Serra até aos 1993 metros. Tens 15 segundos para cada uma.</p>
+        <p>10 perguntas sobre as pessoas, os lugares e as histórias da vila, 15 segundos para cada uma. Por cada resposta certa, alguém de Unhais sobe contigo até à Estrela.</p>
         <div><label for="name">O teu nome</label>
         <input type="text" id="name" maxlength="40" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="go" aria-describedby="nameerr"></div>
         <p class="muted" style="margin:0">O nome aparece na classificação, que é pública. Podes usar uma alcunha.</p>
@@ -144,13 +154,16 @@ label{display:block;font-weight:600}
       <h2 id="q" tabindex="-1"></h2>
       <div id="options"></div>
       <p id="info" hidden></p>
+      <p id="note" hidden></p>
       <button class="main" id="next" type="button" hidden>Continuar</button>
     </section>
     <section class="screen" id="result" hidden>
       <h2 id="rtitle" tabindex="-1"></h2>
+      <div><p id="rlevel"></p><p id="rline"></p></div>
       <div><p class="big num" id="rpoints"></p><p id="rdetail"></p></div>
       <p id="rsave" role="status"></p>
-      <div class="row"><button type="button" class="main" id="again">Jogar outra vez</button><button type="button" data-open="board">Classificação</button></div>
+      <div class="row"><button type="button" class="main" id="again">Jogar outra vez</button><button type="button" id="share">Desafiar amigos</button></div>
+      <button type="button" data-open="board">Classificação</button>
     </section>
   </div>
 </main>

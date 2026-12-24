@@ -81,6 +81,24 @@ const Z = {
   },
   stick(a, b) { return L(`M${pt(a)}L${pt(b)}`, '#6B3A20', 2); }
 };
+// Neighbours who join the climb: the same rig with other clothes and heads. Invented people, nobody in particular.
+const hues = (o, m) => JSON.parse(JSON.stringify(o).replace(/#[0-9A-F]{6}/g, c => m[c] || c));
+const RED = '#A8392B'; // mouths and boots keep it when the clothes change colour
+const face = (e, hair, top, o) => {
+  o = o || {}; const eye = e === 'yay' ? L('M3.4 -28.6l1.3 -1.4l1.3 1.4', nv, 1.1) : R(4.2, -30.4, 1.6, 2.6, nv);
+  const mouth = o.tache ? G('1.6,-26.4 7.6,-26.6 7,-24.4 2.4,-24', o.tache) : e === 'yay' ? D('M2.6 -25.8L7 -26.4Q6.4 -23 3.6 -23.6z', '#fff') : L('M3 -25.4Q5 -23.6 6.8 -25.6', RED, 1.1);
+  return T(0, 3.4, (o.back || '') + G('-2,-22 3,-22 3,-18 -2,-18', ss) + G('-4,-34 6.6,-34 7,-30.4 9.4,-27.6 7,-26.8 6,-22.6 0,-21 -4,-24', sk) + G('-4,-34 .6,-34 -.4,-28 2,-21.6 0,-21 -4,-24', ss) + G('-5.4,-34 -1.2,-34 -2,-28.4 -5.4,-25', hair) + eye + mouth + top);
+};
+const skirted = c => Object.assign({}, Z, { pack: () => '', skirt: 1, body: q => Z.body(q) + G('-6,0 6.6,0 9.6,13 -9,13', c) + G('-6,0 0,0 -1,13 -9,13', nv) });
+const folk = (rig, head, m) => { const q = Object.assign({}, rig, { head, leg: (...a) => rig.leg(...a).split(br).join(RED) }); return hues({ walk: ['w0', 'w1', 'w2', 'w3'].map(k => hiker(q, k)), idle: hiker(q, 'idle'), cheer: hiker(q, 'cheer') }, m); };
+const light = Object.assign({}, Z, { pack: () => '' }), noStick = o => Object.assign({}, o, { stick: () => '' });
+const FOLK = [
+  { who: 'Uma vizinha', k: .95, ...folk(noStick(skirted('#7A3B52')), e => face(e, '#C9CFCB', G('-7,-25 -6.4,-36 -1,-40 6,-38.4 7.6,-33.6 1.4,-33.4 -.6,-25 3,-20.6 -1,-18 -6,-20', '#C8472F') + G('-7,-25 -6.4,-36 -1,-40 -2,-32 -3.4,-23 -1,-18 -6,-20', '#8F2F20') + G('1,-21.4 5,-20 4,-16.6 .4,-18.4', '#C8472F') + C(1.6, -37, .9, sn) + C(4.6, -35.6, .9, sn) + C(-1, -34, .9, sn) + C(-1.6, -29, .9, sn)), { '#E2632B': '#44838A', '#A93A25': '#1D5663', '#8A2E1D': '#163F49' }) },
+  { who: 'Um pastor', k: 1, ...folk(light, e => face(e, '#E5DFD0', G('-7,-33 -5,-38.6 2,-39.6 8,-36 12,-32.6 5,-32.6', '#46646C') + G('-7,-33 -5,-38.6 -1,-39.2 0,-32.8', '#2C4B55'), { tache: '#E5DFD0' }), { '#E2632B': '#8A5A32', '#A93A25': '#5E3A1E', '#8A2E1D': '#4A2D17' }) },
+  { who: 'Um miúdo', k: .74, ...folk(noStick(Z), e => face(e, '#5A2A1C', G('-5.6,-32.6 -4.8,-38.4 1,-40 6.6,-37 7,-33', br) + G('6,-34.6 13.6,-33 13,-31.6 5,-32.4', '#7C2317')), { '#E2632B': '#F2AE43', '#A93A25': '#C97F22', '#8A2E1D': '#A5641A' }) },
+  { who: 'Uma amiga', k: .97, ...folk(noStick(Z), e => face(e, '#2B1A16', G('-6,-31 -5.6,-37 0,-40 6,-38 7.4,-33.4 2,-35 -2,-31', '#2B1A16'), { back: G('-4,-34 -10,-32 -14,-24 -11,-18 -8,-24 -4,-28', '#2B1A16') }), { '#E2632B': '#5D8C4B', '#A93A25': '#28563F', '#8A2E1D': '#1C3F2E', '#1D5663': '#A93A25', '#44838A': '#E2632B' }) },
+  { who: 'Um músico da banda', k: 1, ...folk(Object.assign({}, light, { stick: (a, b) => { const x = (a[0] + b[0]) / 2, y = Math.min(a[1], b[1]) + 9; return L(`M${f(x - 7)} ${f(y)}H${f(x + 9)}`, su, 2.4) + G(`${f(x + 7)},${f(y - 1.4)} ${f(x + 15)},${f(y - 5.6)} ${f(x + 15)},${f(y + 5.6)} ${f(x + 7)},${f(y + 1.4)}`, su) + EL(x, y + 1.4, 4.6, 2.6, 'none', ' stroke="#C97F22" stroke-width="1.6"'); } }), e => face(e, '#5A2A1C', R(-5.4, -37, 12.4, 4.6, nv) + G('-7,-36.4 -5,-40.6 7,-40.6 9,-36.4', '#1D5663') + G('5,-33 11.6,-31.8 5,-31.4', '#0B2430') + C(4.6, -37.6, 1.2, su)), { '#E2632B': '#1D5663', '#A93A25': '#143E49', '#8A2E1D': '#0B2430' }) }
+];
 // oblique house: shaded long side + lit gable
 const house = (x, b, ws, wg, h, rh, o) => {
   o = o || {}; const g = x + ws, w = o.w || cr, s = o.s || gm, r = o.r || or, r2 = o.r2 || br, n = o.n == null ? 2 : o.n; let q = R(x, b - h, ws + .5, h, s) + G(`${g},${b} ${g + wg},${b} ${g + wg},${b - h} ${g + wg / 2},${b - h - rh} ${g},${b - h}`, w) + G(`${x - 2},${b - h + 1} ${g},${b - h + 1} ${g + wg / 2},${b - h - rh - 2} ${x + wg / 2 - 1},${b - h - rh - 2}`, r2) + G(`${g + wg / 2},${b - h - rh - 3} ${g + wg + 3},${b - h + 1} ${g + wg},${b - h + 3} ${g + wg / 2},${b - h - rh + 1.5} ${g},${b - h + 2} ${g - 2},${b - h + 1}`, r);
@@ -134,7 +152,7 @@ ART.cartaz = {
     { svg: peaks(1000, 170, [[120, 40, 200, 170], [430, 14, 230, 220], [760, 34, 210, 240]], '#2F6B76', '#5D9596', sn, 0), w: 1000, h: 170, parallax: .25, y: .84 },
     { svg: peaks(900, 100, [[90, 30, 200, 200], [360, 12, 220, 200], [660, 24, 240, 230]], '#1D4F50', '#2F6B5C', sn, 0), w: 900, h: 100, parallax: .45, y: .92 }
   ],
-  sprites: SPR, vegetation: veg,
+  sprites: SPR, folk: FOLK, vegetation: veg,
   terrain(o) {
     const P = o.pts, h = o.h, id = o.id || 'tc', x0 = P[0][0], x1 = P[P.length - 1][0], r = rng(7 + Math.round(x0)); let s = '<defs>' + ['fill', 'edge', 'detail'].map(k => lg(id + k, x0, x1, q => this.ground(q)[k], o.p0, o.p1)).join('') + '</defs>' + D(under(P, h), `url(#${id}fill)`);
     for (let x = x0 - 40; x < x1; x += 90 + r() * 70) { const a = Math.max(x0, x), w = 50 + r() * 60, b = Math.min(x1, x + w); if (b <= a) continue; const y = yAt(P, a), z = yAt(P, b); s += G(`${f(a)},${f(y + 9)} ${f(b)},${f(z + 9)} ${f(b - 46)},${h} ${f(a - 90)},${h}`, `url(#${id}detail)`, ' opacity=".55"'); }
