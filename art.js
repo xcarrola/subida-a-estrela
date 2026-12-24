@@ -40,21 +40,37 @@ const POSE = {
   cheer: { n: [48, -34], f: [-26, -66], nr: 20, fr: 40, tilt: -4, an: [96, 138], af: [84, 104], up: 1, hop: 7, face: 'yay' },
   slip: { n: [104, 64], f: [74, 104], nr: -28, fr: -8, tilt: -36, an: [72, 104], af: [-50, -80], sit: 1, face: 'oh' }
 };
-function hiker(Z, name) {
-  const q = POSE[name], W = name === 'slip' ? 92 : 60, H = name === 'cheer' ? 86 : 64, g = H - 1, ax = name === 'slip' ? 44 : 27;
+// Climbing: the ground rises by `up` per unit. The feet stay on it, the knees bend, the back leans forward and the head looks ahead.
+const CLIMB = [.15, .3, .5, .75];
+function climbing(q, Z, up) {
+  const lean = 5 + 34 * Math.min(1, up / .75), deg = -Math.atan(up) * 180 / Math.PI, reach = Z.L1 + Z.L2 - .4;
+  const foot = a => add(S(a[0], Z.L1), S(a[1], Z.L2)), low = Math.max(foot(q.n)[1], foot(q.f)[1]);
+  const feet = [q.n, q.f].map(a => { const e = foot(a), x = e[0] * .9 + 2 * up; return [x, e[1] - up * x]; });
+  let drop = 1.5 * up; // lower the hips until the back foot reaches the ground
+  while (feet.some(e => Math.hypot(e[0], e[1] - drop) > reach)) drop += .2;
+  const [n, f] = feet.map(e => { // two-bone leg, knee to the front
+    const x = e[0], y = e[1] - drop, d = Math.hypot(x, y), a = Math.atan2(x, y) + Math.acos(Math.min(1, (Z.L1 * Z.L1 + d * d - Z.L2 * Z.L2) / (2 * Z.L1 * d))), k = [Math.sin(a) * Z.L1, Math.cos(a) * Z.L1];
+    return [a * 180 / Math.PI, Math.atan2(x - k[0], y - k[1]) * 180 / Math.PI];
+  });
+  const more = v => v.map(a => a + (lean - q.tilt) * .85);
+  return Object.assign({}, q, { n, f, nr: q.nr * .8 + deg, fr: q.fr * .8 + deg, tilt: lean, an: more(q.an), af: more(q.af), hipY: low - drop, look: -lean * .55 });
+}
+function hiker(Z, name, up) {
+  const q = up ? climbing(POSE[name], Z, up) : POSE[name], W = name === 'slip' ? 92 : up ? 90 : 60, H = name === 'cheer' ? 86 : up ? 90 : 64, g = up ? 63 : H - 1, ax = name === 'slip' ? 44 : up ? 36 : 27;
   const leg = a => { const k = S(a[0], Z.L1), e = add(k, S(a[1], Z.L2)); return [k, e]; };
-  const n = leg(q.n), fa = leg(q.f), hy = q.sit ? g - Z.seat : g - (q.hop || 0) - Z.foot - Math.max(n[1][1], fa[1][1]), hip = [ax, hy];
+  const n = leg(q.n), fa = leg(q.f), hy = q.sit ? g - Z.seat : g - (q.hop || 0) - Z.foot - (up ? q.hipY : Math.max(n[1][1], fa[1][1])), hip = [ax, hy];
   const c = Math.cos(rad(q.tilt)), s = Math.sin(rad(q.tilt)), W2 = p => [hip[0] + p[0] * c - p[1] * s, hip[1] + p[0] * s + p[1] * c];
   const arm = a => { const e = add(Z.sh, S(a[0], Z.A1)); return [Z.sh, e, add(e, S(a[1], Z.A2))]; };
   const an = arm(q.an), af = arm(q.af), hand = W2(an[2]);
   let st;
   if (q.up) st = Z.stick([hand[0] + 8, hand[1] - 24], [hand[0] - 3, hand[1] + 10]);
   else if (q.sit) st = Z.stick([hand[0] + 4, hand[1] - 16], [hand[0] + 20, hand[1] + 16]);
-  else { const tip = [hand[0] + q.dx, g - q.lift], u = [hand[0] - tip[0], hand[1] - tip[1]], l = Math.hypot(u[0], u[1]); st = Z.stick([hand[0] + u[0] / l * Z.over, hand[1] + u[1] / l * Z.over], tip); }
+  else { const tip = [hand[0] + q.dx, g - q.lift - (up || 0) * (hand[0] + q.dx - ax)], u = [hand[0] - tip[0], hand[1] - tip[1]], l = Math.hypot(u[0], u[1]); st = Z.stick([hand[0] + u[0] / l * Z.over, hand[1] + u[1] / l * Z.over], tip); }
   const local = x => T(hip[0], hip[1], x, q.tilt);
   const lg = (a, r, far) => Z.leg(hip, add(hip, a[0]), add(hip, a[1]), r, far);
-  return sp(W, H, ax, g, lg(fa, q.fr, 1) + local(Z.arm(af, 1) + Z.pack()) + (Z.skirt ? lg(n, q.nr, 0) : '') + local(Z.body(q)) + (Z.skirt ? '' : lg(n, q.nr, 0)) + local(Z.head(q.face, q.sit)) + st + local(Z.arm(an, 0)));
+  return sp(W, H, ax, g, lg(fa, q.fr, 1) + local(Z.arm(af, 1) + Z.pack()) + (Z.skirt ? lg(n, q.nr, 0) : '') + local(Z.body(q)) + (Z.skirt ? '' : lg(n, q.nr, 0)) + local(up ? T(0, -17, T(0, 17, Z.head()), q.look) : Z.head(q.face, q.sit)) + st + local(Z.arm(an, 0)));
 }
+const climbs = Z => CLIMB.map(up => ({ up, walk: ['w0', 'w1', 'w2', 'w3'].map(k => hiker(Z, k, up)) }));
 const hikers = Z => ({ hiker_walk: ['w0', 'w1', 'w2', 'w3'].map(k => hiker(Z, k)), hiker_idle: hiker(Z, 'idle'), hiker_cheer: hiker(Z, 'cheer'), hiker_slip: hiker(Z, 'slip') });
 const veg = p => p < .22 ? ['tree_chestnut', 'tree_oak', 'tree_pine'] : p < .42 ? ['tree_pine', 'tree_oak', 'bush_broom'] : p < .62 ? ['bush_broom', 'bush_juniper', 'boulder'] : p < .84 ? ['bush_juniper', 'boulder'] : ['boulder'];
 // colour gradient along the terrain
@@ -90,7 +106,7 @@ const face = (e, hair, top, o) => {
   return T(0, 3.4, (o.back || '') + G('-2,-22 3,-22 3,-18 -2,-18', ss) + G('-4,-34 6.6,-34 7,-30.4 9.4,-27.6 7,-26.8 6,-22.6 0,-21 -4,-24', sk) + G('-4,-34 .6,-34 -.4,-28 2,-21.6 0,-21 -4,-24', ss) + G('-5.4,-34 -1.2,-34 -2,-28.4 -5.4,-25', hair) + eye + mouth + top);
 };
 const skirted = c => Object.assign({}, Z, { pack: () => '', skirt: 1, body: q => Z.body(q) + G('-6,0 6.6,0 9.6,13 -9,13', c) + G('-6,0 0,0 -1,13 -9,13', nv) });
-const folk = (rig, head, m) => { const q = Object.assign({}, rig, { head, leg: (...a) => rig.leg(...a).split(br).join(RED) }); return hues({ walk: ['w0', 'w1', 'w2', 'w3'].map(k => hiker(q, k)), idle: hiker(q, 'idle'), cheer: hiker(q, 'cheer') }, m); };
+const folk = (rig, head, m) => { const q = Object.assign({}, rig, { head, leg: (...a) => rig.leg(...a).split(br).join(RED) }); return hues({ walk: ['w0', 'w1', 'w2', 'w3'].map(k => hiker(q, k)), idle: hiker(q, 'idle'), cheer: hiker(q, 'cheer'), climb: climbs(q) }, m); };
 const light = Object.assign({}, Z, { pack: () => '' }), noStick = o => Object.assign({}, o, { stick: () => '' });
 const FOLK = [
   { who: 'Uma vizinha', k: .95, ...folk(noStick(skirted('#7A3B52')), e => face(e, '#C9CFCB', G('-7,-25 -6.4,-36 -1,-40 6,-38.4 7.6,-33.6 1.4,-33.4 -.6,-25 3,-20.6 -1,-18 -6,-20', '#C8472F') + G('-7,-25 -6.4,-36 -1,-40 -2,-32 -3.4,-23 -1,-18 -6,-20', '#8F2F20') + G('1,-21.4 5,-20 4,-16.6 .4,-18.4', '#C8472F') + C(1.6, -37, .9, sn) + C(4.6, -35.6, .9, sn) + C(-1, -34, .9, sn) + C(-1.6, -29, .9, sn)), { '#E2632B': '#44838A', '#A93A25': '#1D5663', '#8A2E1D': '#163F49' }) },
@@ -152,7 +168,7 @@ ART.cartaz = {
     { svg: peaks(1000, 170, [[120, 40, 200, 170], [430, 14, 230, 220], [760, 34, 210, 240]], '#2F6B76', '#5D9596', sn, 0), w: 1000, h: 170, parallax: .25, y: .84 },
     { svg: peaks(900, 100, [[90, 30, 200, 200], [360, 12, 220, 200], [660, 24, 240, 230]], '#1D4F50', '#2F6B5C', sn, 0), w: 900, h: 100, parallax: .45, y: .92 }
   ],
-  sprites: SPR, folk: FOLK, vegetation: veg,
+  sprites: SPR, climb: climbs(Z), folk: FOLK, vegetation: veg,
   terrain(o) {
     const P = o.pts, h = o.h, id = o.id || 'tc', x0 = P[0][0], x1 = P[P.length - 1][0], r = rng(7 + Math.round(x0)); let s = '<defs>' + ['fill', 'edge', 'detail'].map(k => lg(id + k, x0, x1, q => this.ground(q)[k], o.p0, o.p1)).join('') + '</defs>' + D(under(P, h), `url(#${id}fill)`);
     for (let x = x0 - 40; x < x1; x += 90 + r() * 70) { const a = Math.max(x0, x), w = 50 + r() * 60, b = Math.min(x1, x + w); if (b <= a) continue; const y = yAt(P, a), z = yAt(P, b); s += G(`${f(a)},${f(y + 9)} ${f(b)},${f(z + 9)} ${f(b - 46)},${h} ${f(a - 90)},${h}`, `url(#${id}detail)`, ' opacity=".55"'); }

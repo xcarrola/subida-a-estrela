@@ -1,6 +1,6 @@
 # Subida à Estrela
 
-**És mesmo de Unhais?** is a quiz about Unhais da Serra, for phones and wide screens. Ten questions take a hiker from the village (658 m) to Estrela, the summit of the Serra (1993 m), along the PR16 trail. Each right answer brings a neighbour along.
+**És mesmo de Unhais?** is a quiz about Unhais da Serra, for phones and wide screens. Ten questions take a hiker from the village (658 m) to Torre, the summit of the Serra da Estrela (1993 m), along the PR16 trail. Each right answer brings a neighbour along.
 
 It is a static site with no build step. Scores and questions live in a Google Sheet, behind a small Apps Script.
 
@@ -71,7 +71,7 @@ The scoring rules are in both `game.js` (`Rules` and `check`) and `Codigo.gs`. C
 | `config.js` | Address of the Apps Script |
 | `route.js` | Elevation profile and landmarks |
 | `art.js` | Illustrations |
-| `og.png` | Picture shown when the link is shared |
+| `og.jpg` | Picture shown when the link is shared |
 | `apps-script/Codigo.gs` | Questions, scoring and leaderboard |
 
 ## Limits

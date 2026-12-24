@@ -1,7 +1,7 @@
 /** @OnlyCurrentDoc */
 // Subida à Estrela: questions and scores, kept in this spreadsheet.
 //
-// GET  ?what=questions               -> {ok, questions}      a random draw, each with a salted hash of its right answer
+// GET  ?what=questions               -> {ok, total, questions}  the size of the bank, and a random draw, each with a salted hash of its right answer
 // POST {what:"score", id, name, answers:[{q, a, ms}]} -> {ok, result}   judged again here, then saved
 // POST {what:"suggest", id, name, q, options, right} -> {ok}            a question suggested by a player
 // POST {what:"name", name}         -> {ok, taken}          whether someone has already played with this name
@@ -56,7 +56,7 @@ function doGet(e) {
 function draw_() {
   const bank = shuffle_(readQuestions_().filter(x => !x.problem).map(x => x.question));
   if (bank.length < QUESTIONS) return { ok: false, reason: 'few' };
-  return { ok: true, questions: bank.slice(0, DRAW).map(q => {
+  return { ok: true, total: bank.length, questions: bank.slice(0, DRAW).map(q => {
     const salt = Utilities.getUuid(), right = q.options[0];
     return { q: q.q, options: shuffle_(q.options), salt: salt, hash: Utilities.base64Encode(digest_(salt, 0, right)), info: seal_(salt, right, q.info) };
   }) };

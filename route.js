@@ -1,7 +1,7 @@
 // Percurso: PR16 CVL, Rota das Canadas de Unhais. Altitudes EU-DEM 25 m; ver research/route.md.
 window.ROUTE = {
   start: {"name": "Unhais da Serra", "alt": 658},
-  end: {"name": "Estrela (Torre)", "alt": 1993},
+  end: {"name": "Torre", "alt": 1993},
   distanceKm: 12.3,
   points: [
     [0.0, 658],
@@ -62,6 +62,6 @@ window.ROUTE = {
     {"id": "barragem-covao-ferro", "name": "Barragem Padre Alfredo", "km": 9.13, "alt": 1561, "sprite": "dam", "blurb": "Também chamada barragem do Covão do Ferro, fica junto a um circo escavado pelo gelo. Tem 32,5 m de altura e ficou pronta em 1956.", "source": "https://cnpgb.apambiente.pt/gr_barragens/gbingles/FichasIng/CovaodoFerrofichaIng.htm", "approx": true},
     {"id": "circo-covao-ferro", "scenery": true, "name": "Circo glaciário do Covão do Ferro", "km": 9.45, "alt": 1641, "sprite": "glacier", "blurb": "O gelo escavou aqui um circo glaciário. É o último grande ponto de interesse antes do planalto.", "source": "https://freguesiaunhaisdaserra.pt/uploads/pr16_cvl_folheto.pdf", "approx": true},
     {"id": "terroeiro", "name": "Alto do Terroeiro", "km": 9.8, "alt": 1733, "sprite": "rock", "blurb": "Este cume fica ao lado do trilho. O folheto do PR16 dá-lhe 1784 m de altitude.", "source": "https://freguesiaunhaisdaserra.pt/uploads/pr16_cvl_folheto.pdf", "approx": true},
-    {"id": "torre", "name": "Estrela (Torre)", "km": 12.3, "alt": 1993, "sprite": "tower", "blurb": "Chegaste aos 1993 m! Diz-se que D. João VI mandou erguer aqui um monumento para chegar aos 2000 m.", "source": "https://pt.wikipedia.org/wiki/Torre_(Serra_da_Estrela)", "approx": false}
+    {"id": "torre", "name": "Torre", "km": 12.3, "alt": 1993, "sprite": "tower", "blurb": "Chegaste aos 1993 m! Diz-se que D. João VI mandou erguer aqui um monumento para chegar aos 2000 m.", "source": "https://pt.wikipedia.org/wiki/Torre_(Serra_da_Estrela)", "approx": false}
   ]
 };

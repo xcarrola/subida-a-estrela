@@ -13,7 +13,7 @@ const Scene = window.Scene = (function () {
   let heights, pois, props, homes, flocks, sprites = {}, layers = [], clouds, flakes;
   let x = 0, target = 0, mood = "", moodT = 0, stride = 0, clock = 0, calm = false, dirty = true;
   let onStop = null, hurrying = false, stops;
-  let folk = [], group = []; // neighbours: every kind there is, and those climbing with the player
+  let climb = [], folk = [], group = []; // neighbours: every kind there is, and those climbing with the player
   const cache = new Map();
 
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -137,11 +137,12 @@ const Scene = window.Scene = (function () {
   }
   function loadArt() {
     sprites = {}; layers = [];
+    const one = z => Object.assign(load(z.svg, z.w, z.h), { ax: z.ax, ay: z.ay, k: 1 }), steps = l => (l || []).map(c => ({ up: c.up, walk: c.walk.map(one) }));
     for (const [key, sp] of Object.entries(art.sprites)) {
-      const one = q => Object.assign(load(q.svg, q.w, q.h), { ax: q.ax, ay: q.ay, k: 1 });
       sprites[key] = Array.isArray(sp) ? sp.map(one) : one(sp);
     }
-    folk = (art.folk || []).map(q => { const one = z => Object.assign(load(z.svg, z.w, z.h), { ax: z.ax, ay: z.ay, k: 1 }); return { who: q.who, k: q.k, walk: q.walk.map(one), idle: one(q.idle), cheer: one(q.cheer) }; });
+    climb = steps(art.climb);
+    folk = (art.folk || []).map(q => ({ who: q.who, k: q.k, climb: steps(q.climb), walk: q.walk.map(one), idle: one(q.idle), cheer: one(q.cheer) }));
     for (const l of art.layers) layers.push(Object.assign(load(l.svg, l.w, l.h), { k: 1, layer: true, parallax: l.parallax, y: l.y }));
   }
   function resize() {
@@ -152,7 +153,7 @@ const Scene = window.Scene = (function () {
     const s = clamp(Math.min(vh / 370, vw / 330), 0.72, 2.1);
     const again = s !== S || !raster.dpr || raster.dpr !== dpr;
     S = s; raster.dpr = dpr;
-    if (again) { for (const k in sprites) [].concat(sprites[k]).forEach(raster); layers.forEach(raster); for (const q of folk) [...q.walk, q.idle, q.cheer].forEach(raster); }
+    if (again) { for (const k in sprites) [].concat(sprites[k]).forEach(raster); layers.forEach(raster); for (const q of folk) [...q.walk, q.idle, q.cheer].forEach(raster); for (const c of [climb, ...folk.map(q => q.climb)].flat()) c.walk.forEach(raster); }
     cache.clear(); dirty = true;
     render();
   }
@@ -165,13 +166,26 @@ const Scene = window.Scene = (function () {
     if (flip) { ctx.save(); ctx.translate(sx, 0); ctx.scale(-1, 1); ctx.drawImage(sp.c, -sp.ax * k, sy - sp.ay * k, sp.w * k, sp.h * k); ctx.restore(); }
     else ctx.drawImage(sp.c, l, sy - sp.ay * k, sp.w * k, sp.h * k);
   }
-  // Someone walking: both feet follow the ground, and the body leans into the slope
-  function walker(sp, wx, lift, cam, scale) {
-    if (!sp || !sp.c) return;
-    const g = clamp(slope(wx), -0.4, 0.58), k = S * (scale || 1), [sx, sy] = toScreen(wx, groundY(wx) + lift, cam);
-    if (sx < -100 * S || sx > vw + 100 * S) return;
-    ctx.save(); ctx.translate(sx, sy); ctx.transform(1, -g * 0.6, -Math.max(0, g) * 0.42, 1, 0, 0);
-    ctx.drawImage(sp.c, -sp.ax * k, -sp.ay * k, sp.w * k, sp.h * k); ctx.restore();
+  // The walking step for this ground: the steeper it is, the more the back leans forward and the knees bend
+  function pace(flat, climbs, wx, n) {
+    const g = slope(wx);
+    let walk = flat, best = Math.abs(g);
+    for (const c of climbs) if (Math.abs(g - c.up) < best) { best = Math.abs(g - c.up); walk = c.walk; }
+    return walk[((n % 4) + 4) % 4];
+  }
+  // Drops of sweat fly off the hiker's forehead on steep ground
+  function sweat(cam) {
+    const hard = clamp((slope(x) - 0.28) / 0.2, 0, 1);
+    if (!hard || calm) return;
+    const [sx, sy] = toScreen(x, groundY(x), cam);
+    ctx.fillStyle = "#E4F3F2"; ctx.strokeStyle = "#1D5663"; ctx.lineWidth = 0.9 * S;
+    for (let i = 0; i < 3; i++) {
+      const t = (clock * 1.15 + i / 3) % 1, dx = 6 - t * (17 + i * 5), dy = 53 + t * 20 - t * t * 24, r = 2.5 * S * hard;
+      ctx.globalAlpha = Math.min(1, 3 * (1 - t));
+      ctx.save(); ctx.translate(sx + dx * S, sy - dy * S); ctx.rotate(0.9 - t * 0.9);
+      ctx.beginPath(); ctx.moveTo(0, -2.1 * r); ctx.quadraticCurveTo(1.5 * r, 0, 0, r); ctx.quadraticCurveTo(-1.5 * r, 0, 0, -2.1 * r); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+    }
+    ctx.globalAlpha = 1;
   }
   // Lettering is drawn here because an SVG image cannot use the page's fonts
   function lettering(text, sx, sy, w, h, colour) {
@@ -190,14 +204,19 @@ const Scene = window.Scene = (function () {
     ctx.fillStyle = art.ui.panel; ctx.fillRect(sx - w / 2 + 2.5 * S, top + 2.5 * S, w - 5 * S, h - 5 * S);
     lettering("UNHAIS DA SERRA", sx, top + h / 2, w - 16 * S, h - 14 * S, art.ui.ink);
   }
-  function summitBanner(cam) {
-    const [sx, sy] = toScreen(W + 28, groundY(W + 28), cam), w = 96 * S, h = 30 * S, top = sy - 124 * S;
-    if (sx - w > vw) return;
-    ctx.fillStyle = "#6B3A20"; ctx.fillRect(sx - 1.5 * S, top - 5 * S, 3.5 * S, sy - top + 7 * S);
-    const wave = calm ? 0 : Math.sin(clock * 2.4) * 2.5 * S, l = sx - w;
-    ctx.beginPath(); ctx.moveTo(sx, top); ctx.quadraticCurveTo(sx - w / 2, top + wave, l, top); ctx.lineTo(l + 9 * S, top + h / 2); ctx.lineTo(l, top + h); ctx.quadraticCurveTo(sx - w / 2, top + h + wave, sx, top + h); ctx.closePath();
+  // At the top: the board with the summit's name, and the village flag above it
+  function summitSign(cam) {
+    const [sx, sy] = toScreen(W + 30, groundY(W + 30), cam), w = 84 * S, h = 38 * S, top = sy - 118 * S, l = sx - w + 10 * S;
+    if (l > vw) return;
+    ctx.fillStyle = "#6B3A20"; ctx.fillRect(sx - 1.5 * S, top - 34 * S, 3.5 * S, sy - top + 36 * S);
+    const wave = calm ? 0 : Math.sin(clock * 2.4) * 2 * S, fw = 56 * S, fh = 19 * S, ft = top - 30 * S, fl = sx - fw;
+    ctx.beginPath(); ctx.moveTo(sx, ft); ctx.quadraticCurveTo(sx - fw / 2, ft + wave, fl, ft); ctx.lineTo(fl + 6 * S, ft + fh / 2); ctx.lineTo(fl, ft + fh); ctx.quadraticCurveTo(sx - fw / 2, ft + fh + wave, sx, ft + fh); ctx.closePath();
     ctx.fillStyle = art.ui.accent; ctx.fill();
-    lettering("UNHAIS", sx - w / 2 + 3 * S, top + h / 2 + wave / 2, w - 30 * S, h - 11 * S, art.ui.panel);
+    lettering("UNHAIS", sx - fw / 2 + 2 * S, ft + fh / 2 + wave / 2, fw - 18 * S, fh - 8 * S, art.ui.panel);
+    ctx.fillStyle = art.ui.ink; ctx.fillRect(l, top, w, h);
+    ctx.fillStyle = art.ui.panel; ctx.fillRect(l + 2.5 * S, top + 2.5 * S, w - 5 * S, h - 5 * S);
+    lettering("TORRE", l + w / 2, top + 14.5 * S, w - 14 * S, 17 * S, art.ui.ink);
+    lettering("1993 m", l + w / 2, top + 29 * S, w - 14 * S, 8.5 * S, art.ui.ink);
   }
   const memo = (kind, p) => { const id = kind + Math.round(p * 100); if (!cache.has(id)) cache.set(id, art[kind](Math.round(p * 100) / 100)); return cache.get(id); };
 
@@ -231,7 +250,7 @@ const Scene = window.Scene = (function () {
     for (const q of homes) if (near(q.x, 220)) put(sprites.village, q.x, Math.min(groundY(q.x - 60), groundY(q.x + 60)), cam, q.k);
     for (const q of props) if (near(q.x, 160)) put(sprites[q.key], q.x, lean(q), cam, q.scale);
     for (const q of pois) if (near(q.x, 320)) put(sprites[q.sprite], q.x, q.y, cam);
-    summitBanner(cam); townSign(cam);
+    summitSign(cam); townSign(cam);
 
     // Ground
     const wl = x - cam.sx / S, wr = wl + vw / S;
@@ -265,14 +284,15 @@ const Scene = window.Scene = (function () {
       const q = group[i], f = folk[q.kind], wx = x - q.gap, moving = q.gap > q.slot + 1 || (!mood && x < target - 0.5);
       const joy = mood === "cheer" && q.gap <= q.slot + 1;
       const hop = joy && !calm ? Math.abs(Math.sin(moodT * 8 + i)) * 8 : 0;
-      walker(joy ? f.cheer : moving ? f.walk[Math.floor((stride + q.run) / 15 + i) % 4] : f.idle, wx, hop - 1, cam, f.k);
+      put(joy ? f.cheer : moving ? pace(f.walk, f.climb, wx, Math.floor((stride + q.run) / 15 + i)) : f.idle, wx, groundY(wx) + hop - 1, cam, f.k);
     }
     // Hiker
-    let key = sprites.hiker_idle, back = 0, up = 0;
+    let key = sprites.hiker_idle, back = 0, up = 0, toil = false;
     if (mood === "slip") { key = sprites.hiker_slip; back = Math.sin(Math.min(1, moodT / 0.45) * Math.PI / 2) * 12; }
     else if (mood === "cheer") { key = sprites.hiker_cheer; up = calm ? 0 : Math.abs(Math.sin(moodT * 8)) * 9; }
-    else if (x < target - 0.5) key = sprites.hiker_walk[Math.floor(stride / 15) % sprites.hiker_walk.length];
-    walker(key, x - back, up - 1, cam);
+    else if (x < target - 0.5) { key = pace(sprites.hiker_walk, climb, x, Math.floor(stride / 15)); toil = true; }
+    put(key, x - back, groundY(x - back) + up - 1, cam);
+    if (toil) sweat(cam);
 
     if (altitude(x / W) > 1650 && !calm && sprites.snowflake && sprites.snowflake.c) {
       const sp = sprites.snowflake, a = smooth((altitude(x / W) - 1650) / 200);
@@ -305,9 +325,11 @@ const Scene = window.Scene = (function () {
     if (mood) { moodT += dt; if (moodT > (mood === "slip" ? 0.95 : x >= W ? 2.6 : 0.75) || hurrying) { mood = ""; } }
     if (!mood && x < target) {
       // Same pace on every stretch; the steeper the ground, the slower the walk
-      const v = 215 / (1 + 2.4 * Math.max(0, slope(x))) * (hurrying ? 5 : 1);
+      // On hard ground each step is a push and a pause, and shorter
+      const g = Math.max(0, slope(x)), hard = Math.min(1, g / 0.45);
+      const v = 235 / (1 + 3.6 * g) * (1 + 0.5 * hard * Math.cos(stride / 15 * Math.PI)) * (hurrying ? 5 : 1);
       const d = Math.min(target - x, v * dt);
-      x += d; stride += d;
+      x += d; stride += d * (1 + 0.25 * hard);
       if (x >= target) arrive();
     }
     render();
@@ -583,10 +605,9 @@ const Scene = window.Scene = (function () {
     [0, "De passagem", "Está na hora de vires conhecer Unhais."]
   ];
   const level = n => LEVELS.find(l => n >= l[0]);
-  async function share() {
-    const e = run && run.entry, b = $("share").lastElementChild, url = location.origin + location.pathname;
-    if (!e) return;
-    const text = "Acertei " + e.correct + " de " + e.total + " no quiz de Unhais da Serra: «" + level(e.correct)[1] + "». E tu, és mesmo de Unhais?";
+  async function share(ev) { // from the result screen with the score, from the start screen as a plain invitation
+    const e = screen === "result" && run && run.entry, b = ev.currentTarget.lastElementChild, url = location.origin + location.pathname;
+    const text = !e ? "És mesmo de Unhais? Põe à prova o que sabes sobre a vila neste quiz." : "Acertei " + e.correct + " de " + e.total + " no quiz de Unhais da Serra: «" + level(e.correct)[1] + "». E tu, és mesmo de Unhais?";
     try {
       if (navigator.share) return await navigator.share({ title: TITLE, text, url });
       await navigator.clipboard.writeText(text + " " + url); b.textContent = "Convite copiado";
@@ -599,7 +620,7 @@ const Scene = window.Scene = (function () {
   function keep(entry) { box.set("results", [entry, ...box.get("results", []).filter(x => x && x.runId !== entry.runId)].slice(0, 50)); }
   function result() {
     const e = run.entry;
-    $("rtitle").textContent = "Chegaste à Estrela, " + e.name + "!";
+    $("rtitle").textContent = "Chegaste à Torre, " + e.name + "!";
     const l = level(e.correct);
     $("rlevel").textContent = l[1]; $("rline").textContent = l[2];
     $("rpoints").textContent = fmt(e.points);
@@ -630,7 +651,7 @@ const Scene = window.Scene = (function () {
     if (new Set(options.map(o => o.toLowerCase())).size < 4) return fail("As quatro respostas têm de ser diferentes.", texts[0]);
     if (right < 0) return fail("Marca a resposta certa no círculo ao lado.", radios[0]);
     show(err, false); sending = true; b.textContent = "A enviar…";
-    const r = await Store.suggest({ name: run ? run.name : box.get("name", ""), q, options, right });
+    const r = await Store.suggest({ name: screen === "result" ? run.name : U.cleanName($("name").value), q, options, right });
     sending = false; b.textContent = "Enviar sugestão";
     if (!r.ok) return fail(r.reason === "full" ? "Já há muitas sugestões à espera. Tenta daqui a uns dias." : r.reason === "invalid" ? "Não foi possível aceitar esta pergunta. Confirma os textos." : "Não foi possível enviar. O texto continua aqui: tenta de novo.");
     $("sugform").reset(); show($("sugdone"), true); $("sugdone").focus();
@@ -673,11 +694,14 @@ const Scene = window.Scene = (function () {
   /* ---------- wiring ---------- */
   $("startform").onsubmit = ev => { ev.preventDefault(); begin(); };
   $("name").onchange = checkName;
+  const count = n => { if (n >= N) $("bank").textContent = n; }; // the last known number shows until the sheet answers
+  count(box.get("count", 0));
+  Store.prepare().then(r => { if (r.ok && Number.isInteger(r.total)) { box.set("count", r.total); count(r.total); } });
   $("name").oninput = () => show($("taken"), false);
   $("itsme").onclick = () => begin(true);
   $("notme").onclick = () => { show($("taken"), false); $("name").focus(); $("name").select(); };
   $("next").onclick = next;
-  $("again").onclick = restart; $("share").onclick = share;
+  $("again").onclick = restart; $("share").onclick = $("invite").onclick = share;
   $("tabbest").onclick = () => { boardMode = "best"; drawBoard(); };
   $("taball").onclick = () => { boardMode = "all"; drawBoard(); };
   document.querySelectorAll("[data-open]").forEach(b => { b.onclick = () => open(b.dataset.open); });
