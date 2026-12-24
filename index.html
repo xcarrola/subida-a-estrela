@@ -78,7 +78,7 @@ label{display:block;font-weight:600}
 #result{text-align:center}#result .big{font-family:var(--display);font-size:56px;line-height:1;font-weight:700;color:var(--accent)}
 #code{font:600 14px/1.5 ui-monospace,Menlo,Consolas,monospace;background:var(--bg);border-radius:var(--radius);padding:10px;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all;text-align:left}
 #rlevel{font-family:var(--display);font-size:calc(26px*var(--dk,1));line-height:1.1;color:var(--good)}#rtitle{font-family:var(--body);font-size:17px}
-#result .row{margin-top:auto}
+#result .row{margin-top:auto}#result .row+.row{margin-top:0!important}
 
 .over{position:fixed;inset:0;height:100dvh;background:var(--bg);z-index:5;overflow-y:auto;overscroll-behavior:contain}
 .over>div{max-width:680px;margin:auto;padding:calc(var(--st) + 14px) calc(var(--sr) + 16px) calc(var(--sb) + 28px) calc(var(--sl) + 16px);display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
@@ -92,8 +92,9 @@ label{display:block;font-weight:600}
 .list li.me{background:var(--panel);box-shadow:-10px 0 0 var(--panel),10px 0 0 var(--panel)}
 .list.plain li{grid-template-columns:minmax(0,1fr) auto}
 .ask{grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.ask p{flex:1 1 160px}
-#qopts{display:grid;gap:8px}#qopts>div{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center}
-#qopts input[type=radio]{width:24px;height:24px;margin:10px;accent-color:var(--accent)}
+#sugform{display:grid;gap:16px}#sugform label,#sugform legend{font-weight:600;margin-bottom:6px;padding:0}#sugform fieldset{border:0;margin:0;padding:0}#sugform textarea{resize:vertical;background:var(--panel)}#sugform input[type=text]{background:var(--panel)}
+#sugopts{display:grid;gap:8px;margin-top:8px}#sugopts>div{display:grid;grid-template-columns:48px minmax(0,1fr);align-items:center}
+#sugopts input[type=radio]{width:26px;height:26px;margin:11px;accent-color:var(--good)}#sugopts input:checked+input{border-color:var(--good)}
 .ok{color:var(--good);font-weight:600}
 
 @media (min-height:760px) and (max-width:899px){#options button{min-height:54px}}
@@ -163,7 +164,7 @@ label{display:block;font-weight:600}
       <div><p class="big num" id="rpoints"></p><p id="rdetail"></p></div>
       <p id="rsave" role="status"></p>
       <div class="row"><button type="button" class="main" id="again">Jogar outra vez</button><button type="button" id="share">Desafiar amigos</button></div>
-      <button type="button" data-open="board">Classificação</button>
+      <div class="row"><button type="button" data-open="board">Classificação</button><button type="button" data-open="suggest">Sugerir pergunta</button></div>
     </section>
   </div>
 </main>
@@ -175,11 +176,24 @@ label{display:block;font-weight:600}
   <ol class="list" id="boardlist"></ol>
 </div></section>
 
+<section class="over" id="suggest" hidden aria-labelledby="suggesth"><div>
+  <div class="head"><h2 id="suggesth" tabindex="-1">Sugerir uma pergunta</h2><button type="button" data-close>Fechar</button></div>
+  <p>Conheces uma boa história de Unhais? Escreve a pergunta e quatro respostas. Lemos todas as sugestões antes de as juntar ao jogo.</p>
+  <p class="ok" id="sugdone" role="status" tabindex="-1" hidden>Obrigado! A tua pergunta foi enviada. Podes sugerir outra.</p>
+  <form id="sugform" novalidate>
+    <div><label for="sugq">Pergunta</label><textarea id="sugq" maxlength="200" rows="3"></textarea></div>
+    <fieldset><legend>Respostas</legend><p class="muted">Marca o círculo da resposta certa.</p><div id="sugopts"></div></fieldset>
+    <p class="muted">O teu nome segue com a sugestão. Evita perguntas que possam magoar alguém.</p>
+    <p class="err" id="sugerr" role="alert" hidden></p>
+    <button class="main" type="submit" id="sugsend">Enviar sugestão</button>
+  </form>
+</div></section>
+
 <!-- Raise v whenever a script changes, so browsers do not mix old and new files -->
-<script src="route.js?v=6"></script>
-<script src="art.js?v=6"></script>
-<script src="config.js?v=6"></script>
-<script src="store.js?v=6"></script>
-<script src="game.js?v=6"></script>
+<script src="route.js?v=7"></script>
+<script src="art.js?v=7"></script>
+<script src="config.js?v=7"></script>
+<script src="store.js?v=7"></script>
+<script src="game.js?v=7"></script>
 </body>
 </html>

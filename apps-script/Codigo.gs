@@ -3,10 +3,12 @@
 //
 // GET  ?what=questions               -> {ok, questions}      a random draw, each with a salted hash of its right answer
 // POST {what:"score", id, name, answers:[{q, a, ms}]} -> {ok, result}   judged again here, then saved
+// POST {what:"suggest", id, name, q, options, right} -> {ok}            a question suggested by a player
 // GET  ?n=200                        -> {ok, scores}         the leaderboard
 //
 // The page checks answers by itself against the hash. This hides the answers from view, but trying the four options breaks it.
 // Tab "Perguntas": one question per row. Tab "Pontuações": one game per row. Tab "Respostas": one answer per row, ten per game.
+// Tab "Sugestões": questions sent by players. The game never uses them: copy columns A to E to "Perguntas" to approve one.
 // Menu "Recalcular pontuações": judges the saved answers again after a question is corrected.
 // Setup: see README.md. After a change: Deploy > Manage deployments > Edit > New version.
 const SHEET = 'Pontuações';
@@ -15,6 +17,9 @@ const QUESTION_SHEET = 'Perguntas';
 const QUESTION_HEADERS = ['Pergunta', 'Resposta certa', 'Errada 1', 'Errada 2', 'Errada 3', 'Explicação (facultativa)'];
 const ANSWER_SHEET = 'Respostas';
 const ANSWER_HEADERS = ['Data', 'Id da partida', 'Nome', 'N.º', 'Pergunta', 'Resposta dada', 'Milissegundos', 'Resposta certa', 'Acertou', 'Pontos'];
+const SUGGESTION_SHEET = 'Sugestões';
+const SUGGESTION_HEADERS = ['Pergunta', 'Resposta certa', 'Errada 1', 'Errada 2', 'Errada 3', 'Sugerida por', 'Data', 'Id'];
+const MAX_SUGGESTIONS = 2000;
 const QUESTIONS = 10;
 const LIMIT = 15000;
 const DRAW = 20;
@@ -24,6 +29,7 @@ function doPost(e) {
   try {
     const d = JSON.parse(e.postData.contents);
     if (d.what === 'score') return json_(score_(d));
+    if (d.what === 'suggest') return json_(suggest_(d));
     return json_({ ok: false, reason: 'invalid' });
   } catch (err) {
     console.error(err);
@@ -86,6 +92,29 @@ function score_(d) {
   try {
     return { ok: true, result: { points: g.points, correct: g.correct, total: QUESTIONS, seconds: Math.round(g.ms / 1000), saved: save_(id, g, answers) } };
   } finally { lock.releaseLock(); }
+}
+
+// Same limits as readQuestions_, so an approved suggestion always works in the game.
+function suggest_(d) {
+  const id = String(d.id), q = line_(d.q), options = Array.isArray(d.options) ? d.options.map(line_) : [];
+  const invalid = !/^[0-9a-f]{32}$/.test(id) || !q || q.length > 200 || options.length !== 4 || options.some(o => !o || o.length > 80) ||
+    new Set(options.map(o => o.toLowerCase())).size !== 4 || [0, 1, 2, 3].indexOf(d.right) < 0;
+  if (invalid) return { ok: false, reason: 'invalid' };
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { ok: false, reason: 'busy' };
+  try {
+    const sheet = tab_(SUGGESTION_SHEET), last = sheet.getLastRow();
+    if (last > MAX_SUGGESTIONS) return { ok: false, reason: 'full' };
+    if (last > 1 && sheet.getRange(2, 8, last - 1, 1).getValues().some(r => String(r[0]) === id)) return { ok: true };
+    const wrong = options.filter((o, i) => i !== d.right);
+    sheet.appendRow([q, options[d.right]].concat(wrong, cleanName_(d.name)).map(t => "'" + t).concat(new Date(), "'" + id));
+    SpreadsheetApp.flush();
+    return { ok: true };
+  } finally { lock.releaseLock(); }
+}
+
+function line_(v) {
+  return String(v == null ? '' : v).normalize('NFC').replace(/\s+/g, ' ').replace(/\p{C}/gu, '').trim();
 }
 
 // Adds the points to each answer, in game order, and returns the totals. Same sum as check() in game.js.
@@ -231,7 +260,7 @@ function verificarPerguntas() {
 function tab_(name) {
   const file = SpreadsheetApp.getActiveSpreadsheet(), found = file.getSheetByName(name);
   if (found) return found;
-  const heads = { [SHEET]: HEADERS, [ANSWER_SHEET]: ANSWER_HEADERS }[name] || QUESTION_HEADERS, sheet = file.insertSheet(name);
+  const heads = { [SHEET]: HEADERS, [ANSWER_SHEET]: ANSWER_HEADERS, [SUGGESTION_SHEET]: SUGGESTION_HEADERS }[name] || QUESTION_HEADERS, sheet = file.insertSheet(name);
   if (name === QUESTION_SHEET) sheet.getRange('A:F').setNumberFormat('@');
   sheet.getRange(1, 1, 1, heads.length).setValues([heads]).setFontWeight('bold');
   sheet.setFrozenRows(1);

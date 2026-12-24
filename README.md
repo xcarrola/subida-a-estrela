@@ -13,7 +13,7 @@ It is a static site with no build step. Scores and questions live in a Google Sh
 5. Google asks you to authorise the script. It may warn that the app is not verified, because you wrote it yourself: open **Advanced** and continue.
 6. Copy the web app address, which ends in `/exec`, into `config.js`.
 
-Opening that address in a browser should show the leaderboard, `{"ok":true,"scores":[...]}`. The tabs **Pontuações**, **Perguntas** and **Respostas** are created on first use.
+Opening that address in a browser should show the leaderboard, `{"ok":true,"scores":[...]}`. The tabs **Pontuações**, **Perguntas**, **Respostas** and **Sugestões** are created on first use.
 
 The sheet stays private. Delete a row to remove a score.
 After changing the script, use **Deploy > Manage deployments > Edit > New version**. This keeps the same address.
@@ -31,6 +31,10 @@ Edit the **Perguntas** tab, one question per row: question, right answer, three 
 The game ignores incomplete rows. The menu **Subida à Estrela > Verificar perguntas** in the sheet lists them. Limits: 200 characters per question, 80 per answer and 240 per explanation.
 
 Keep the questions out of this repository: it is public, and so is its history. The game needs the sheet to be reachable, with at least 10 valid questions.
+
+## Questions suggested by players
+
+After a game, players can suggest a question with four answers and mark the right one. It goes to the **Sugestões** tab and never straight into the game. To approve one, copy its columns A to E to a new row in **Perguntas**, which has the same order.
 
 ## Correct a question and fix past scores
 

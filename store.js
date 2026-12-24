@@ -4,8 +4,9 @@
  *   startGame(avoid)                 -> {ok, id, questions:[{q, options, salt, hash, info}]}
  *   check(question, option)          -> {correct, info}    on the device, no network
  *   saveScore({id, name, answers})   -> {ok, result}       kept on the device and sent later when it fails
+ *   suggest({name, q, options, right}) -> {ok}         a player's question, for review in the sheet
  *   topScores(n)                     -> entry[], rejects when the sheet cannot be reached
- * Failures are {ok:false, reason}: none | network | few | invalid
+ * Failures are {ok:false, reason}: none | network | few | invalid | full
  */
 (function () {
   "use strict";
@@ -107,6 +108,7 @@
     for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; }
     return a;
   }
+  function newId() { return Array.from(crypto.getRandomValues(new Uint8Array(16)), function (b) { return b.toString(16).padStart(2, "0"); }).join(""); }
   // Questions of the last game ("avoid") only fill the gaps
   async function startGame(avoid) {
     var r = await prepare();
@@ -114,8 +116,7 @@
     draw = null;
     var old = new Set(Array.isArray(avoid) ? avoid : []), all = shuffle(r.questions);
     var picked = all.filter(function (q) { return !old.has(q.q); }).concat(all.filter(function (q) { return old.has(q.q); })).slice(0, N);
-    var id = Array.from(crypto.getRandomValues(new Uint8Array(16)), function (b) { return b.toString(16).padStart(2, "0"); }).join("");
-    return { ok: true, id: id, questions: shuffle(picked) };
+    return { ok: true, id: newId(), questions: shuffle(picked) };
   }
 
   async function digest(salt, k, text) {
@@ -147,6 +148,13 @@
     for (var g of pending()) if (g && !(await saveScore(g)).ok) return;
   }
 
+  // The id stays the same while the player retries the same text, so it is saved only once
+  var lastTry = { text: "", id: "" };
+  function suggest(s) {
+    var text = JSON.stringify(s);
+    if (lastTry.text !== text) lastTry = { text: text, id: newId() };
+    return post(Object.assign({ what: "suggest", id: lastTry.id }, s));
+  }
   async function topScores(n) {
     if (!ready()) throw new Error("no address");
     var r = await call(URL_ + "?n=" + (n || 200));
@@ -161,7 +169,7 @@
   sendPending();
 
   window.Store = {
-    prepare: prepare, startGame: startGame, check: check, saveScore: saveScore, topScores: topScores,
+    prepare: prepare, startGame: startGame, check: check, saveScore: saveScore, suggest: suggest, topScores: topScores,
     status: function () { return ready() ? "ready" : "none"; },
     util: { cleanName: cleanName, nameKey: nameKey, cleanEntry: cleanEntry, byRank: byRank, bestPerPlayer: bestPerPlayer }
   };

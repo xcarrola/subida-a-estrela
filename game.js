@@ -441,8 +441,8 @@ const Scene = window.Scene = (function () {
     if (screen === "play") return;
     opener = document.activeElement;
     overlay = name; $("app").inert = true; show($(name), true); $(name).scrollTop = 0;
-    $("boardh").focus({ preventScroll: true });
-    watchScores();
+    $(name + "h").focus({ preventScroll: true });
+    if (name === "board") watchScores(); else $("sugdone").hidden = true;
   }
   function close() {
     if (!overlay) return;
@@ -593,6 +593,35 @@ const Scene = window.Scene = (function () {
     $("rsave").textContent = run.saved;
   }
 
+  /* ---------- suggest a question: it goes to the sheet for review, never straight into the game ---------- */
+  function buildSuggest() {
+    $("sugopts").append(...[0, 1, 2, 3].map(i => {
+      const row = el("div"), r = el("input"), t = el("input"), name = "Resposta " + (i + 1);
+      Object.assign(r, { type: "radio", name: "right", value: i }); r.setAttribute("aria-label", name + " é a certa");
+      Object.assign(t, { type: "text", maxLength: 80, placeholder: name, autocomplete: "off" }); t.setAttribute("aria-label", name);
+      row.append(r, t); return row;
+    }));
+    $("sugform").onsubmit = ev => { ev.preventDefault(); sendSuggestion(); };
+  }
+  let sending = false;
+  async function sendSuggestion() {
+    if (sending) return;
+    const tidy = v => v.replace(/\s+/g, " ").trim(), texts = [...$("sugopts").querySelectorAll("[type=text]")], radios = [...$("sugopts").querySelectorAll("[type=radio]")];
+    const q = tidy($("sugq").value), options = texts.map(t => tidy(t.value)), right = radios.findIndex(r => r.checked), err = $("sugerr"), b = $("sugsend");
+    const fail = (m, at) => { err.textContent = m; show(err, true); if (at) at.focus(); };
+    show($("sugdone"), false);
+    if (!q) return fail("Escreve a pergunta.", $("sugq"));
+    const empty = options.findIndex(o => !o);
+    if (empty >= 0) return fail("Escreve as quatro respostas.", texts[empty]);
+    if (new Set(options.map(o => o.toLowerCase())).size < 4) return fail("As quatro respostas têm de ser diferentes.", texts[0]);
+    if (right < 0) return fail("Marca a resposta certa no círculo ao lado.", radios[0]);
+    show(err, false); sending = true; b.textContent = "A enviar…";
+    const r = await Store.suggest({ name: run ? run.name : box.get("name", ""), q, options, right });
+    sending = false; b.textContent = "Enviar sugestão";
+    if (!r.ok) return fail(r.reason === "full" ? "Já há muitas sugestões à espera. Tenta daqui a uns dias." : r.reason === "invalid" ? "Não foi possível aceitar esta pergunta. Confirma os textos." : "Não foi possível enviar. O texto continua aqui: tenta de novo.");
+    $("sugform").reset(); show($("sugdone"), true); $("sugdone").focus();
+  }
+
   /* ---------- leaderboard ---------- */
   let boardFail = "", boardCall = 0;
   async function watchScores() {
@@ -655,7 +684,7 @@ const Scene = window.Scene = (function () {
 
   applyStyle();
   Scene.init($("canvas"), art, window.ROUTE, arrived);
-  buildProfile();
+  buildProfile(); buildSuggest();
   $("name").value = box.get("name", "") || "";
   requestAnimationFrame(frame);
   Store.prepare();
