@@ -78,6 +78,8 @@ label{display:block;font-weight:600}
 #result{text-align:center}#result .big{font-family:var(--display);font-size:56px;line-height:1;font-weight:700;color:var(--accent)}
 #code{font:600 14px/1.5 ui-monospace,Menlo,Consolas,monospace;background:var(--bg);border-radius:var(--radius);padding:10px;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all;text-align:left}
 #rlevel{font-family:var(--display);font-size:calc(26px*var(--dk,1));line-height:1.1;color:var(--good)}#rtitle{font-family:var(--body);font-size:17px}
+#taken{display:grid;gap:10px;padding:12px;border:2px solid var(--accent);border-radius:var(--radius)}#takenq{font-weight:600}#startform:has(#taken:not([hidden]))>:is(.main,.muted){display:none}
+#share{padding-left:8px;padding-right:8px;display:flex;align-items:center;justify-content:center;gap:8px}#share svg{flex:none;fill:currentColor}#credits{font-size:13px;line-height:1.35;color:var(--muted)}
 #result .row{margin-top:auto}#result .row+.row{margin-top:0!important}
 
 .over{position:fixed;inset:0;height:100dvh;background:var(--bg);z-index:5;overflow-y:auto;overscroll-behavior:contain}
@@ -145,6 +147,7 @@ label{display:block;font-weight:600}
         <input type="text" id="name" maxlength="40" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="go" aria-describedby="nameerr"></div>
         <p class="muted" style="margin:0">O nome aparece na classificação, que é pública. Podes usar uma alcunha.</p>
         <p class="err" id="nameerr" role="alert" hidden></p>
+        <div id="taken" hidden><p id="takenq" tabindex="-1"></p><div class="row"><button type="button" id="itsme">Sim, sou eu</button><button type="button" id="notme">Mudar de nome</button></div></div>
         <button class="main" type="submit">Começar</button>
       </form>
       <div class="row"><button type="button" data-open="board">Classificação</button></div>
@@ -163,8 +166,9 @@ label{display:block;font-weight:600}
       <div><p id="rlevel"></p><p id="rline"></p></div>
       <div><p class="big num" id="rpoints"></p><p id="rdetail"></p></div>
       <p id="rsave" role="status"></p>
-      <div class="row"><button type="button" class="main" id="again">Jogar outra vez</button><button type="button" id="share">Desafiar amigos</button></div>
+      <div class="row"><button type="button" class="main" id="again">Jogar outra vez</button><button type="button" id="share"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M8.2 10.8 15.8 6.700M8.200 13.200l7.600 4.100" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="5.500" r="3"/><circle cx="18" cy="18.500" r="3"/></svg> <span>Desafiar amigos</span></button></div>
       <div class="row"><button type="button" data-open="board">Classificação</button><button type="button" data-open="suggest">Sugerir pergunta</button></div>
+      <p id="credits">Jogo criado por <b>Francisco Carrola</b>, com a ajuda de <b>Jorge Carrola</b> e <b>Rodrigo Santos</b> nas perguntas.</p>
     </section>
   </div>
 </main>
@@ -190,10 +194,10 @@ label{display:block;font-weight:600}
 </div></section>
 
 <!-- Raise v whenever a script changes, so browsers do not mix old and new files -->
-<script src="route.js?v=7"></script>
-<script src="art.js?v=7"></script>
-<script src="config.js?v=7"></script>
-<script src="store.js?v=7"></script>
-<script src="game.js?v=7"></script>
+<script src="route.js?v=8"></script>
+<script src="art.js?v=8"></script>
+<script src="config.js?v=8"></script>
+<script src="store.js?v=8"></script>
+<script src="game.js?v=8"></script>
 </body>
 </html>

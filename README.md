@@ -32,6 +32,10 @@ The game ignores incomplete rows. The menu **Subida à Estrela > Verificar pergu
 
 Keep the questions out of this repository: it is public, and so is its history. The game needs the sheet to be reachable, with at least 10 valid questions.
 
+## Player names
+
+When someone starts with a name that already has a saved game, the page asks whether it is them. If not, they pick another name. Capitals and accents make no difference. Names already used on the same device are not questioned. There are no passwords, so this avoids accidental clashes but does not stop someone from claiming another person's name.
+
 ## Questions suggested by players
 
 After a game, players can suggest a question with four answers and mark the right one. It goes to the **Sugestões** tab and never straight into the game. To approve one, copy its columns A to E to a new row in **Perguntas**, which has the same order.
@@ -75,3 +79,7 @@ The scoring rules are in both `game.js` (`Rules` and `check`) and `Codigo.gs`. C
 Answers can be extracted from the hashes, and the answer time is measured on the phone. The leaderboard relies on people playing fair.
 
 Altitudes come from the EU-DEM 25 m model along the PR16 trail. Landmark positions are approximate. On screen the ten stops are evenly spaced and the slopes are toned down, so that every stretch takes about the same time.
+
+## Credits
+
+Created by Francisco Carrola, with the help of Jorge Carrola and Rodrigo Santos on the questions.

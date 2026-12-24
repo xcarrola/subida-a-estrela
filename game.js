@@ -455,20 +455,34 @@ const Scene = window.Scene = (function () {
     none: "O jogo ainda não está ligado às perguntas.", few: "Ainda não há perguntas suficientes para jogar.",
     network: "Não foi possível ir buscar as perguntas. Confirma a ligação à internet e tenta de novo."
   };
+  // Names already used on this device belong to whoever plays here, so they are never questioned
+  const mine = () => new Set([...box.get("names", []), ...box.get("results", []).map(e => U.nameKey(e && e.name))]);
+  const known = name => mine().has(U.nameKey(name));
+  function checkName() { // while the player is still on the start screen, so that starting stays quick
+    const name = U.cleanName($("name").value);
+    if (name && !known(name)) Store.nameTaken(name);
+  }
+  function askWho(name) {
+    $("takenq").textContent = "Já há alguém na classificação com o nome «" + name + "». És tu?";
+    show($("taken"), true); $("takenq").focus();
+  }
   let starting = false;
-  async function begin() {
+  async function begin(sure) {
     if (starting) return;
     const name = U.cleanName($("name").value), err = $("nameerr");
     const fail = m => { err.textContent = m; show(err, true); $("name").focus(); };
     if (!name) return fail("Escreve o teu nome para começares.");
-    show(err, false);
+    show(err, false); show($("taken"), false);
     const b = $("startform").querySelector("button[type=submit]");
     starting = true; b.textContent = "A preparar a mochila…";
-    const r = await Store.startGame(box.get("last", []));
+    const taken = !sure && !known(name) && await Store.nameTaken(name);
+    const r = taken ? null : await Store.startGame(box.get("last", []));
     starting = false; b.textContent = "Começar";
+    if (taken) return askWho(name);
     if (!r.ok) return fail(START_FAIL[r.reason] || START_FAIL.network);
     if (overlay) close();
     $("name").value = name; box.set("name", name);
+    box.set("names", [...new Set([U.nameKey(name), ...box.get("names", [])])].slice(0, 30));
     run = { id: r.id, name, qs: r.questions, q: r.questions[0], asked: [], answers: [], correct: 0, streak: 0, i: 0, phase: "question", elapsed: 0, chosen: null, points: 0, reply: null };
     clearNote(); Scene.place(0); go("play"); question();
   }
@@ -570,7 +584,7 @@ const Scene = window.Scene = (function () {
   ];
   const level = n => LEVELS.find(l => n >= l[0]);
   async function share() {
-    const e = run && run.entry, b = $("share"), url = location.origin + location.pathname;
+    const e = run && run.entry, b = $("share").lastElementChild, url = location.origin + location.pathname;
     if (!e) return;
     const text = "Acertei " + e.correct + " de " + e.total + " no quiz de Unhais da Serra: «" + level(e.correct)[1] + "». E tu, és mesmo de Unhais?";
     try {
@@ -658,6 +672,10 @@ const Scene = window.Scene = (function () {
 
   /* ---------- wiring ---------- */
   $("startform").onsubmit = ev => { ev.preventDefault(); begin(); };
+  $("name").onchange = checkName;
+  $("name").oninput = () => show($("taken"), false);
+  $("itsme").onclick = () => begin(true);
+  $("notme").onclick = () => { show($("taken"), false); $("name").focus(); $("name").select(); };
   $("next").onclick = next;
   $("again").onclick = restart; $("share").onclick = share;
   $("tabbest").onclick = () => { boardMode = "best"; drawBoard(); };
@@ -685,7 +703,7 @@ const Scene = window.Scene = (function () {
   applyStyle();
   Scene.init($("canvas"), art, window.ROUTE, arrived);
   buildProfile(); buildSuggest();
-  $("name").value = box.get("name", "") || "";
+  $("name").value = box.get("name", "") || ""; checkName();
   requestAnimationFrame(frame);
   Store.prepare();
 })();

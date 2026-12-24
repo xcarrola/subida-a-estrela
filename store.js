@@ -4,6 +4,7 @@
  *   startGame(avoid)                 -> {ok, id, questions:[{q, options, salt, hash, info}]}
  *   check(question, option)          -> {correct, info}    on the device, no network
  *   saveScore({id, name, answers})   -> {ok, result}       kept on the device and sent later when it fails
+ *   nameTaken(name)                  -> true | false      false too when the sheet does not answer in time
  *   suggest({name, q, options, right}) -> {ok}         a player's question, for review in the sheet
  *   topScores(n)                     -> entry[], rejects when the sheet cannot be reached
  * Failures are {ok:false, reason}: none | network | few | invalid | full
@@ -148,6 +149,16 @@
     for (var g of pending()) if (g && !(await saveScore(g)).ok) return;
   }
 
+  // Each name is asked once per visit. A slow or missing answer must not keep anyone from playing.
+  var asked = {};
+  function nameTaken(name) {
+    var k = nameKey(name);
+    if (!k) return Promise.resolve(false);
+    if (!asked[k]) {
+      asked[k] = post({ what: "name", name: name }).then(function (r) { if (!r.ok) delete asked[k]; return !!r.taken; });
+    }
+    return Promise.race([asked[k], new Promise(function (ok) { setTimeout(ok, 6000, false); })]);
+  }
   // The id stays the same while the player retries the same text, so it is saved only once
   var lastTry = { text: "", id: "" };
   function suggest(s) {
@@ -169,7 +180,7 @@
   sendPending();
 
   window.Store = {
-    prepare: prepare, startGame: startGame, check: check, saveScore: saveScore, suggest: suggest, topScores: topScores,
+    prepare: prepare, startGame: startGame, check: check, saveScore: saveScore, nameTaken: nameTaken, suggest: suggest, topScores: topScores,
     status: function () { return ready() ? "ready" : "none"; },
     util: { cleanName: cleanName, nameKey: nameKey, cleanEntry: cleanEntry, byRank: byRank, bestPerPlayer: bestPerPlayer }
   };

@@ -4,6 +4,7 @@
 // GET  ?what=questions               -> {ok, questions}      a random draw, each with a salted hash of its right answer
 // POST {what:"score", id, name, answers:[{q, a, ms}]} -> {ok, result}   judged again here, then saved
 // POST {what:"suggest", id, name, q, options, right} -> {ok}            a question suggested by a player
+// POST {what:"name", name}         -> {ok, taken}          whether someone has already played with this name
 // GET  ?n=200                        -> {ok, scores}         the leaderboard
 //
 // The page checks answers by itself against the hash. This hides the answers from view, but trying the four options breaks it.
@@ -30,6 +31,7 @@ function doPost(e) {
     const d = JSON.parse(e.postData.contents);
     if (d.what === 'score') return json_(score_(d));
     if (d.what === 'suggest') return json_(suggest_(d));
+    if (d.what === 'name') return json_({ ok: true, taken: taken_(d.name) });
     return json_({ ok: false, reason: 'invalid' });
   } catch (err) {
     console.error(err);
@@ -208,6 +210,16 @@ function recalcularPontuacoes() {
     SpreadsheetApp.flush();
     ui.alert('Pontuações atualizadas: ' + changes.length + '.');
   } finally { lock.releaseLock(); }
+}
+
+// Capitals and accents make no difference, as on the leaderboard: "José" and "jose" are the same name.
+function taken_(name) {
+  const key = nameKey_(name), sheet = tab_(SHEET), last = sheet.getLastRow();
+  return !!key && last > 1 && sheet.getRange(2, 2, last - 1, 1).getValues().some(r => nameKey_(r[0]) === key);
+}
+
+function nameKey_(v) {
+  return cleanName_(v).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
 function cleanName_(v) {
