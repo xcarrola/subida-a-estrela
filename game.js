@@ -360,7 +360,7 @@ const Scene = window.Scene = (function () {
     }
     fitType();
     if (document.fonts && document.fonts.load) {
-      const wait = () => Promise.all([art.fonts.display, art.fonts.body].map(f => document.fonts.load("700 20px " + font(f), "Subida à Estrela"))).then(fitType, () => {});
+      const wait = () => Promise.all([art.fonts.display, art.fonts.body].map(f => document.fonts.load("700 20px " + font(f), TITLE))).then(() => { fitType(); Scene.redraw(); }, () => {});
       wait(); const l = document.head.lastElementChild; if (l && l.rel === "stylesheet") l.onload = wait;
     }
     addEventListener("resize", fitType);

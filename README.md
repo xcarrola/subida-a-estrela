@@ -22,6 +22,8 @@ After changing the script, use **Deploy > Manage deployments > Edit > New versio
 
 In the repository: **Settings > Pages > Deploy from a branch**, branch `main`, folder `/ (root)`.
 
+When a script changes, raise the `?v=` numbers at the end of `index.html`.
+
 ## Change the questions
 
 Edit the **Perguntas** tab, one question per row: question, right answer, three wrong answers and an optional explanation. The right answer always goes in the second column, because the game shuffles the options. Games that fetch their questions after a change use it. An open page can hold questions for up to 10 minutes.
