@@ -371,7 +371,7 @@ const Scene = window.Scene = (function () {
     const width = v => { g.font = "700 100px " + cs.getPropertyValue(v); return g.measureText(text).width; };
     const d = width("--display"), room = $("scene").clientWidth - 40;
     r.setProperty("--dk", Math.min(1.4, Math.max(0.8, width("--body") / d)).toFixed(3));
-    r.setProperty("--title", Math.min(84, $("scene").clientHeight * 0.24, 100 * room / d).toFixed(1) + "px");
+    r.setProperty("--title", Math.min(84, $("scene").clientHeight * 0.15, 100 * room / d).toFixed(1) + "px");
   }
 
   /* ---------- head-up display ---------- */
