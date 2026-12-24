@@ -49,6 +49,7 @@ window.ROUTE = {
     [12.07, 1972],
     [12.3, 1993]
   ],
+  // One stop per answered question, after the first, which is the start. "scenery" is drawn on the way, without a stop.
   pois: [
     {"id": "igreja", "name": "Igreja de Santo Aleixo", "km": 0.05, "alt": 660, "sprite": "church", "blurb": "A igreja matriz é dedicada a Santo Aleixo, padroeiro festejado no quarto domingo de julho.", "source": "https://pt.wikipedia.org/wiki/Unhais_da_Serra", "approx": true},
     {"id": "h2otel", "name": "H2otel e termas", "km": 0.93, "alt": 693, "sprite": "hotel", "blurb": "No Aquadome juntam-se termas e spa, com uma piscina exterior aquecida virada para o vale glaciar.", "source": "https://caras.pt/lifestyle/2012-07-20-unhais-da-serra-h2otel/", "approx": true},
@@ -58,8 +59,8 @@ window.ROUTE = {
     {"id": "vale-alforfa", "name": "Vale glaciário de Alforfa", "km": 3.6, "alt": 910, "sprite": "viewpoint", "blurb": "Na última glaciação, o glaciar deste vale chegou a ter 5,8 km de comprimento e 240 m de espessura.", "source": "https://freguesiaunhaisdaserra.pt/uploads/pr16_cvl_folheto.pdf", "approx": true},
     {"id": "central-pedra-figueira", "name": "Central da Pedra da Figueira", "km": 4.48, "alt": 1009, "sprite": "powerhouse", "blurb": "Terceira central da subida. A partir daqui o trilho continua a ganhar altura pelo vale de Alforfa.", "source": "https://freguesiaunhaisdaserra.pt/uploads/pr16_cvl_folheto.pdf", "approx": true},
     {"id": "central-covao-ferro", "name": "Central do Covão do Ferro", "km": 7.8, "alt": 1346, "sprite": "powerhouse", "blurb": "A central mais alta do percurso, abaixo da Barragem Padre Alfredo.", "source": "https://freguesiaunhaisdaserra.pt/uploads/pr16_cvl_folheto.pdf", "approx": true},
-    {"id": "barragem-covao-ferro", "name": "Barragem Padre Alfredo", "km": 9.13, "alt": 1561, "sprite": "dam", "blurb": "Também chamada barragem do Covão do Ferro. É de alvenaria, tem 32,5 m de altura e ficou pronta em 1956.", "source": "https://cnpgb.apambiente.pt/gr_barragens/gbingles/FichasIng/CovaodoFerrofichaIng.htm", "approx": true},
-    {"id": "circo-covao-ferro", "name": "Circo glaciário do Covão do Ferro", "km": 9.45, "alt": 1641, "sprite": "glacier", "blurb": "O gelo escavou aqui um circo glaciário. É o último grande ponto de interesse antes do planalto.", "source": "https://freguesiaunhaisdaserra.pt/uploads/pr16_cvl_folheto.pdf", "approx": true},
+    {"id": "barragem-covao-ferro", "name": "Barragem Padre Alfredo", "km": 9.13, "alt": 1561, "sprite": "dam", "blurb": "Também chamada barragem do Covão do Ferro, fica junto a um circo escavado pelo gelo. Tem 32,5 m de altura e ficou pronta em 1956.", "source": "https://cnpgb.apambiente.pt/gr_barragens/gbingles/FichasIng/CovaodoFerrofichaIng.htm", "approx": true},
+    {"id": "circo-covao-ferro", "scenery": true, "name": "Circo glaciário do Covão do Ferro", "km": 9.45, "alt": 1641, "sprite": "glacier", "blurb": "O gelo escavou aqui um circo glaciário. É o último grande ponto de interesse antes do planalto.", "source": "https://freguesiaunhaisdaserra.pt/uploads/pr16_cvl_folheto.pdf", "approx": true},
     {"id": "terroeiro", "name": "Alto do Terroeiro", "km": 9.8, "alt": 1733, "sprite": "rock", "blurb": "Este cume fica ao lado do trilho. O folheto do PR16 dá-lhe 1784 m de altitude.", "source": "https://freguesiaunhaisdaserra.pt/uploads/pr16_cvl_folheto.pdf", "approx": true},
     {"id": "torre", "name": "Estrela (Torre)", "km": 12.3, "alt": 1993, "sprite": "tower", "blurb": "Chegaste aos 1993 m! Diz-se que D. João VI mandou erguer aqui um monumento para chegar aos 2000 m.", "source": "https://pt.wikipedia.org/wiki/Torre_(Serra_da_Estrela)", "approx": false}
   ]

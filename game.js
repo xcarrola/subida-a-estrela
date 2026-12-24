@@ -11,8 +11,8 @@ const Scene = window.Scene = (function () {
   const W = SEG * Rules.N;
   let cv, ctx, art, route, S = 1, dpr = 1, vw = 0, vh = 0;
   let heights, pois, props, homes, flocks, sprites = {}, layers = [], clouds, flakes;
-  let x = 0, target = 0, pace = 1, mood = "", moodT = 0, stride = 0, clock = 0, calm = false, dirty = true;
-  let onPass = null, passed = new Set();
+  let x = 0, target = 0, mood = "", moodT = 0, stride = 0, clock = 0, calm = false, dirty = true;
+  let onStop = null, hurrying = false, stops;
   let folk = [], group = []; // neighbours: every kind there is, and those climbing with the player
   const cache = new Map();
 
@@ -39,8 +39,14 @@ const Scene = window.Scene = (function () {
     };
   }
   let altAt;
-  const kmMax = () => route.points[route.points.length - 1][0];
-  const altitude = p => altAt(clamp(p, 0, 1) * kmMax());
+  // The stops are evenly spaced on screen, whatever the real distance: between two of them, the kilometres stretch or shrink.
+  // The altitude matches the note at each stop, and follows the real profile in between.
+  function between(p) {
+    const f = clamp(p, 0, 1) * (stops.length - 1), i = Math.min(stops.length - 2, Math.floor(f)), t = f - i, a = stops[i], b = stops[i + 1];
+    const lo = altAt(a.at), hi = altAt(b.at);
+    return { i, t, real: (altAt(a.at + (b.at - a.at) * t) - lo) / (hi - lo) };
+  }
+  const altitude = p => { const q = between(p); return stops[q.i].alt + (stops[q.i + 1].alt - stops[q.i].alt) * q.real; };
   const altP = wx => { const a = altitude(wx / W), lo = route.points[0][1]; return clamp((a - lo) / (1993 - lo), 0, 1); };
 
   function groundY(wx) { // world height, up is positive
@@ -50,36 +56,36 @@ const Scene = window.Scene = (function () {
 
   function buildWorld() {
     altAt = curve(route.points);
-    const base = route.points[0][1], range = 1993 - base;
-    // Vertical exaggeration: about 0.42 average slope, less when a stretch would look like a wall.
-    let steep = 0;
-    for (let a = 0; a < W; a += 40) steep = Math.max(steep, Math.abs(altitude((a + 40) / W) - altitude(a / W)) / 40);
-    const k = Math.max(0.24 * W / range, Math.min(0.42 * W / range, 0.95 / steep));
+    stops = route.pois.filter(p => !p.scenery).map(p => ({ ...p, at: p.km }));
+    stops[0].at = 0; stops[0].alt = route.start.alt; // the village itself
+    // Height on screen: long climbs are toned down and short ones raised, so every stretch goes up at a walkable slope.
+    const rise = [0];
+    for (let i = 1; i < stops.length; i++) rise.push(rise[i - 1] + 50 + 0.34 * (stops[i].alt - stops[i - 1].alt));
+    const profile = wx => { const q = between(wx / W); return rise[q.i] + (rise[q.i + 1] - rise[q.i]) * (0.3 * q.real + 0.7 * q.t); };
     heights = [];
     for (let wx = -PAD; wx <= W + PAD; wx += STEP) {
-      let h = (altitude(wx / W) - base) * k;
+      let h = profile(wx);
       if (wx < 0) h = wx * 0.06;
       if (wx > W + 330) h -= Math.pow((wx - W - 330) / 40, 2) * 1.6;
       heights.push(h);
     }
-    // Landmarks at their km, nudged apart where they would overlap; each gets a small flat platform.
-    const size = p => (art.sprites[p.sprite] || { w: 60 }).w;
-    pois = route.pois.map(p => ({ ...p, x: clamp(p.km / kmMax(), 0, 1) * W, w: size(p) }));
-    pois[0].x = Math.max(pois[0].x, pois[0].w / 2 + 34); // the hiker starts beside the first landmark and ends beside the last
-    for (let i = 1; i < pois.length; i++) pois[i].x = Math.max(pois[i].x, pois[i - 1].x + (pois[i - 1].w + pois[i].w) / 2 + 24);
-    for (let i = pois.length - 1; i >= 0; i--) {
-      if (i === pois.length - 1) { pois[i].x = W + pois[i].w / 2 + 44; continue; }
-      const max = pois[i + 1].x - (pois[i + 1].w + pois[i].w) / 2 - 24;
-      pois[i].x = Math.min(pois[i].x, max);
-    }
-    const src = heights.slice();
+    // Each stop is a small flat platform with its landmark beside the hiker
+    const size = p => (art.sprites[p.sprite] || { w: 60 }).w, last = stops.length - 1;
+    pois = stops.map((p, i) => ({ ...p, w: size(p), stand: i * SEG, x: i * SEG + (i === 0 ? size(p) / 2 + 34 : i === last ? size(p) / 2 + 44 : Math.min(90, size(p) / 2 + 30)) }));
+    const src = heights.slice(), BLEND = 110;
     for (const p of pois) {
-      const h0 = src[Math.round((p.x + PAD) / STEP)], half = p.w / 2 + 6;
+      const h0 = src[Math.round((p.stand + PAD) / STEP)], from = p.stand - 34, to = p === pois[last] ? p.x + p.w / 2 : Math.max(p.stand + 40, p.x + p.w * 0.36);
       for (let i = 0; i < heights.length; i++) {
-        const far = Math.abs(i * STEP - PAD - p.x) - half;
-        if (far < 130) heights[i] += (h0 - heights[i]) * (1 - smooth(far / 130));
+        const wx = i * STEP - PAD, far = wx < from ? from - wx : wx > to ? wx - to : 0;
+        if (far < BLEND) heights[i] += (h0 - heights[i]) * (1 - smooth(far / BLEND));
       }
       p.y = h0;
+    }
+    for (let k = 0; k < 6; k++) heights = heights.map((h, i) => (heights[Math.max(0, i - 3)] + h + heights[Math.min(heights.length - 1, i + 3)]) / 3); // round off the edges
+    for (const p of pois) p.y = Math.min(groundY(p.x - p.w * 0.3), groundY(p.x), groundY(p.x + p.w * 0.3)) + 1;
+    for (const q of route.pois.filter(p => p.scenery)) {
+      const i = stops.findIndex(p => p.km > q.km) - 1, w = size(q), wx = (i + 0.67) * SEG;
+      pois.push({ ...q, w, x: wx, y: groundY(wx - w * 0.3) });
     }
     // Vegetation by altitude
     const r = rng(1993), free = (wx, w) => pois.every(p => Math.abs(p.x - wx) > (p.w + w) / 2 + 4);
@@ -158,6 +164,14 @@ const Scene = window.Scene = (function () {
     if (l > vw || l + sp.w * k < 0) return;
     if (flip) { ctx.save(); ctx.translate(sx, 0); ctx.scale(-1, 1); ctx.drawImage(sp.c, -sp.ax * k, sy - sp.ay * k, sp.w * k, sp.h * k); ctx.restore(); }
     else ctx.drawImage(sp.c, l, sy - sp.ay * k, sp.w * k, sp.h * k);
+  }
+  // Someone walking: both feet follow the ground, and the body leans into the slope
+  function walker(sp, wx, lift, cam, scale) {
+    if (!sp || !sp.c) return;
+    const g = clamp(slope(wx), -0.4, 0.58), k = S * (scale || 1), [sx, sy] = toScreen(wx, groundY(wx) + lift, cam);
+    if (sx < -100 * S || sx > vw + 100 * S) return;
+    ctx.save(); ctx.translate(sx, sy); ctx.transform(1, -g * 0.6, -Math.max(0, g) * 0.42, 1, 0, 0);
+    ctx.drawImage(sp.c, -sp.ax * k, -sp.ay * k, sp.w * k, sp.h * k); ctx.restore();
   }
   // Lettering is drawn here because an SVG image cannot use the page's fonts
   function lettering(text, sx, sy, w, h, colour) {
@@ -251,14 +265,14 @@ const Scene = window.Scene = (function () {
       const q = group[i], f = folk[q.kind], wx = x - q.gap, moving = q.gap > q.slot + 1 || (!mood && x < target - 0.5);
       const joy = mood === "cheer" && q.gap <= q.slot + 1;
       const hop = joy && !calm ? Math.abs(Math.sin(moodT * 8 + i)) * 8 : 0;
-      put(joy ? f.cheer : moving ? f.walk[Math.floor((stride + q.run) / 15 + i) % 4] : f.idle, wx, groundY(wx) + hop - 1, cam, f.k);
+      walker(joy ? f.cheer : moving ? f.walk[Math.floor((stride + q.run) / 15 + i) % 4] : f.idle, wx, hop - 1, cam, f.k);
     }
     // Hiker
     let key = sprites.hiker_idle, back = 0, up = 0;
     if (mood === "slip") { key = sprites.hiker_slip; back = Math.sin(Math.min(1, moodT / 0.45) * Math.PI / 2) * 12; }
     else if (mood === "cheer") { key = sprites.hiker_cheer; up = calm ? 0 : Math.abs(Math.sin(moodT * 8)) * 9; }
     else if (x < target - 0.5) key = sprites.hiker_walk[Math.floor(stride / 15) % sprites.hiker_walk.length];
-    put(key, x - back, groundY(x - back) + up - 1, cam);
+    walker(key, x - back, up - 1, cam);
 
     if (altitude(x / W) > 1650 && !calm && sprites.snowflake && sprites.snowflake.c) {
       const sp = sprites.snowflake, a = smooth((altitude(x / W) - 1650) / 200);
@@ -272,40 +286,45 @@ const Scene = window.Scene = (function () {
     dirty = false;
   }
 
-  function checkPassed() {
-    for (const q of pois) if (!passed.has(q.id) && x >= Math.min(q.x - 20, W - 60)) { passed.add(q.id); if (onPass) onPass(q); }
+  // Slope under the hiker, averaged over a couple of steps
+  const slope = wx => (groundY(wx + 18) - groundY(wx - 18)) / 36;
+  function arrive() {
+    hurrying = false; dirty = true;
+    if (x >= W) { mood = "cheer"; moodT = 0; }
+    if (onStop) onStop(pois[Math.round(x / SEG)]);
   }
   function step(dt) { // seconds
     if (calm) {
-      if (x !== target) { x = target; dirty = true; checkPassed(); }
+      if (x !== target) { x = target; arrive(); }
       if (mood) { moodT += dt; if (moodT > 1.4) { mood = ""; dirty = true; } }
       if (dirty) render();
       return;
     }
     clock += dt;
     for (const q of group) if (q.gap > q.slot) { const d = Math.min(q.gap - q.slot, 230 * dt); q.gap -= d; q.run += d; }
-    if (mood) { moodT += dt; if (moodT > (mood === "slip" ? 0.95 : x >= W ? 2.6 : 0.75)) { mood = ""; } }
+    if (mood) { moodT += dt; if (moodT > (mood === "slip" ? 0.95 : x >= W ? 2.6 : 0.75) || hurrying) { mood = ""; } }
     if (!mood && x < target) {
-      const v = 215 * pace * (target - x > SEG * 1.05 ? 2.4 : 1);
+      // Same pace on every stretch; the steeper the ground, the slower the walk
+      const v = 215 / (1 + 2.4 * Math.max(0, slope(x))) * (hurrying ? 5 : 1);
       const d = Math.min(target - x, v * dt);
       x += d; stride += d;
-      checkPassed();
-      if (x >= W) { mood = "cheer"; moodT = 0; }
+      if (x >= target) arrive();
     }
     render();
   }
   return {
-    init(canvas, style, r, pass) {
-      cv = canvas; ctx = cv.getContext("2d"); art = style; route = r; onPass = pass;
+    init(canvas, style, r, stop) {
+      cv = canvas; ctx = cv.getContext("2d"); art = style; route = r; onStop = stop;
       const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
       calm = mq.matches; mq.addEventListener("change", () => { calm = mq.matches; dirty = true; });
       buildWorld(); resize(); loadArt();
       new ResizeObserver(resize).observe(cv);
     },
-    // progress 0..1: puts the hiker there without walking or announcing landmarks
-    place(p) { x = target = p * W; mood = ""; group = []; passed = new Set(pois.filter(q => p > 0 && q.x - 20 <= x).map(q => q.id)); dirty = true; },
-    begin() { checkPassed(); },
-    advance(p, right) { target = p * W; pace = right ? 1.15 : 0.8; mood = right ? "cheer" : "slip"; moodT = 0; dirty = true; },
+    // progress 0..1: puts the hiker there without walking or announcing the stop
+    place(p) { x = target = p * W; mood = ""; group = []; hurrying = false; dirty = true; },
+    // Walks to the next stop, and calls the stop function on arrival
+    advance(p, right) { target = p * W; mood = right ? "cheer" : "slip"; moodT = 0; dirty = true; },
+    hurry() { hurrying = true; },
     // One more neighbour joins. Returns who it is.
     join() {
       if (!folk.length) return "";
@@ -315,9 +334,7 @@ const Scene = window.Scene = (function () {
     },
     redraw() { dirty = true; },
     step, altitude,
-    progress: () => x / W,
-    where: q => q.x / W,
-    whereId: id => { const q = pois.find(p => p.id === id); return q ? q.x / W : 0; },
+    progress: () => x / W, slope,
     points: () => route.points
   };
 })();
@@ -394,20 +411,24 @@ const Scene = window.Scene = (function () {
       const [x, y] = prof(p); clip.setAttribute("width", x); dot.setAttribute("cx", x); dot.setAttribute("cy", y);
     }
   }
-  const queue = []; let toastEnd = 0;
-  function landmark(q) { if (screen !== "result") queue.push(q); }
-  function toastTick(now) {
-    if (now < toastEnd && !(queue.length && now > toastEnd - 3500)) return;
-    // Someone tapping fast can outrun the notes: skip landmarks left more than one question behind.
-    while (queue.length > 1 && Scene.progress() - Scene.where(queue[0]) > 1 / N) queue.shift();
-    const q = queue.shift(), t = $("toast");
-    if (q) {
-      t.children[0].textContent = q.name + ", " + fmt(Math.round(q.alt)) + " m";
-      t.children[1].textContent = q.blurb || "";
-      t.classList.add("on"); toastEnd = now + 7000;
-    } else if (toastEnd) { t.classList.remove("on"); toastEnd = 0; }
+  // The note about a landmark: shown on arrival, gone when the next question comes
+  function note(q) {
+    const t = $("toast");
+    t.children[0].textContent = q.name + ", " + fmt(Math.round(q.alt)) + " m";
+    t.children[1].textContent = q.blurb || "";
+    t.classList.add("on");
   }
-  function clearToast() { queue.length = 0; toastEnd = 0; $("toast").classList.remove("on"); }
+  function clearNote() { $("toast").classList.remove("on"); }
+  function arrived(q) {
+    if (!run || run.phase !== "feedback") return;
+    run.there = true; note(q); nextLabel();
+    armedAt = performance.now() + 500; // a tap meant for the walk must not skip the note
+  }
+  function nextLabel() {
+    const b = $("next");
+    b.classList.toggle("main", run.there);
+    b.textContent = !run.there ? "Saltar a caminhada" : run.i === N - 1 ? "Ver resultado" : "Continuar";
+  }
 
   /* ---------- screens ---------- */
   function go(name, focus) {
@@ -449,10 +470,11 @@ const Scene = window.Scene = (function () {
     if (overlay) close();
     $("name").value = name; box.set("name", name);
     run = { id: r.id, name, qs: r.questions, q: r.questions[0], asked: [], answers: [], correct: 0, streak: 0, i: 0, phase: "question", elapsed: 0, chosen: null, points: 0, reply: null };
-    clearToast(); Scene.place(0); go("play"); question(); Scene.begin();
+    clearNote(); Scene.place(0); go("play"); question();
   }
   function question() {
     const q = run.q;
+    clearNote();
     run.asked.push(q.q); box.set("last", run.asked); // the next game prefers other questions
     $("play").classList.remove("fb"); $("play").scrollTop = 0;
     for (const id of ["verdict", "info", "note", "next"]) show($(id), false);
@@ -487,7 +509,7 @@ const Scene = window.Scene = (function () {
     const gained = ok ? 100 + Math.round(50 * (1 - ms / LIMIT)) + 10 * (mine.streak - 1) : 0;
     mine.points += gained; mine.correct += ok ? 1 : 0; mine.answers.push({ q: q.q, a, ms });
     mine.reply = { correct: ok, gained, streak: mine.streak, info: ok ? c.info : "" };
-    mine.phase = "feedback";
+    mine.phase = "feedback"; mine.there = false;
     mine.reply.note = ok ? joined(Scene.join(), mine.correct) : a === null ? "O tempo fugiu. À próxima é mais depressa." : ASK[mine.i % ASK.length];
     Scene.advance((mine.i + 1) / N, ok);
     if (mine.i === N - 1) finish();
@@ -510,16 +532,17 @@ const Scene = window.Scene = (function () {
     $("options").replaceChildren(...list);
     $("info").textContent = r.info || ""; show($("info"), !!r.info);
     $("note").textContent = r.note || ""; show($("note"), !!r.note);
-    $("next").textContent = run.i === N - 1 ? "Ver resultado" : "Continuar"; show($("next"), true);
+    nextLabel(); show($("next"), true);
     $("count").textContent = (run.i + 1) + " de " + N; $("pts").textContent = fmt(run.points) + " pts";
     armedAt = performance.now() + 700;
     v.focus({ preventScroll: true });
   }
-  function restart() { run = null; clearToast(); Scene.place(0); go("start"); }
+  function restart() { run = null; clearNote(); Scene.place(0); go("start"); }
   function next() {
     if (!run || performance.now() < armedAt) return;
     if (run.phase !== "feedback") return;
-    if (run.i === N - 1) { run.phase = "done"; clearToast(); go("result"); return result(); }
+    if (!run.there) return Scene.hurry();
+    if (run.i === N - 1) { run.phase = "done"; clearNote(); go("result"); return result(); }
     Object.assign(run, { q: run.qs[run.i + 1], i: run.i + 1, phase: "question", elapsed: 0, chosen: null, reply: null });
     question();
   }
@@ -625,13 +648,13 @@ const Scene = window.Scene = (function () {
         if (run.elapsed >= LIMIT) answer(null);
       }
       Scene.step(Math.min(0.1, dt / 1000));
-      if (screen !== "start") { hud(); toastTick(now); }
+      if (screen !== "start") { hud(); }
     }
     requestAnimationFrame(frame);
   }
 
   applyStyle();
-  Scene.init($("canvas"), art, window.ROUTE, landmark);
+  Scene.init($("canvas"), art, window.ROUTE, arrived);
   buildProfile();
   $("name").value = box.get("name", "") || "";
   requestAnimationFrame(frame);
