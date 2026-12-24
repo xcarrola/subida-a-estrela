@@ -175,7 +175,7 @@ const Scene = window.Scene = (function () {
     if (!b.width || !b.height) return;
     vw = b.width; vh = b.height; dpr = Math.min(2, window.devicePixelRatio || 1);
     cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr);
-    const s = clamp(vh / 370, 0.72, 1.5);
+    const s = clamp(Math.min(vh / 370, vw / 330), 0.72, 2.1);
     const again = s !== S || !raster.dpr || raster.dpr !== dpr;
     S = s; raster.dpr = dpr;
     if (again) { for (const k in sprites) [].concat(sprites[k]).forEach(raster); layers.forEach(raster); }
@@ -523,9 +523,9 @@ const Scene = window.Scene = (function () {
   }
   const SAVE_TEXT = {
     saving: "A guardar a pontuação…", saved: "Pontuação guardada na classificação.",
-    later: "Não foi possível guardar agora. A pontuação fica neste telemóvel e é enviada quando voltares a abrir o jogo.",
-    off: "A classificação ainda não está ligada. A pontuação ficou só neste telemóvel.",
-    refused: "A classificação não aceitou esta pontuação. Ficou só neste telemóvel."
+    later: "Não foi possível guardar agora. A pontuação fica neste dispositivo e é enviada quando voltares a abrir o jogo.",
+    off: "A classificação ainda não está ligada. A pontuação ficou só neste dispositivo.",
+    refused: "A classificação não aceitou esta pontuação. Ficou só neste dispositivo."
   };
   function drawSave() { $("rsave").textContent = SAVE_TEXT[saveState] || ""; show($("retry"), saveState === "later"); }
   $("retry").onclick = save;
@@ -549,7 +549,7 @@ const Scene = window.Scene = (function () {
       if (!boardFail) note = "A carregar a classificação…";
       else {
         list = local;
-        note = "Não foi possível abrir a classificação geral." + (local.length ? " Estes são os resultados deste telemóvel." : " Tenta de novo daqui a pouco.");
+        note = "Não foi possível abrir a classificação geral." + (local.length ? " Estes são os resultados deste dispositivo." : " Tenta de novo daqui a pouco.");
       }
     } else if (!rows.length) note = "Ainda ninguém chegou ao cume. Sê a primeira pessoa!";
     else if (rows.length >= 200) note = "As 200 melhores partidas.";
