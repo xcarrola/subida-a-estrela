@@ -1,4 +1,4 @@
-/* game.js: scene and screens. Data comes from route.js and art.js. Questions, answers and scoring come from the script, through store.js. */
+/* game.js: scene and screens. Data comes from route.js and art.js. Questions, answer checks and saved scores go through store.js. */
 const DEFAULT_STYLE = "cartaz"; // "cartaz", "pixel", "papel" or "burel"
 
 /* The same limits as QUESTIONS and LIMIT in apps-script/Codigo.gs */
@@ -394,12 +394,12 @@ const Scene = window.Scene = (function () {
     show(err, false);
     const b = $("startform").querySelector("button[type=submit]");
     starting = true; b.textContent = "A preparar a mochila…";
-    const r = await Store.startGame(name, box.get("last", []));
+    const r = await Store.startGame(box.get("last", []));
     starting = false; b.textContent = "Começar";
     if (!r.ok) return fail(START_FAIL[r.reason] || START_FAIL.network);
     if (overlay) close();
     $("name").value = name; box.set("name", name);
-    run = { id: r.game, name, q: r.question, asked: [], i: 0, phase: "question", elapsed: 0, chosen: null, points: 0, reply: null };
+    run = { id: r.id, name, qs: r.questions, q: r.questions[0], asked: [], answers: [], correct: 0, streak: 0, i: 0, phase: "question", elapsed: 0, chosen: null, points: 0, reply: null };
     clearToast(); Scene.place(0); go("play"); question(); Scene.begin();
   }
   function question() {
@@ -426,25 +426,21 @@ const Scene = window.Scene = (function () {
     run.chosen = i; run.elapsed = Math.min(run.elapsed, LIMIT);
     check();
   }
-  // Only the script knows the right answer, so every answer waits for it. The clock has already stopped.
+  // Checked on the device, against the hash that came with the question
   async function check() {
-    const mine = run;
+    const mine = run, q = mine.q, a = mine.chosen === null ? null : q.options[mine.chosen];
     mine.phase = "checking";
-    [...$("options").children].forEach((b, i) => { b.disabled = true; b.classList.toggle("picked", i === mine.chosen); });
-    show($("next"), false); $("info").textContent = "A verificar a resposta…"; show($("info"), true);
-    const r = await Store.answer(mine.id, mine.i, mine.chosen, mine.elapsed);
+    const c = await Store.check(q, a);
     if (run !== mine) return;
-    if (!r.ok) {
-      const gone = r.reason === "expired" || r.reason === "invalid";
-      mine.phase = gone ? "lost" : "retry";
-      $("info").textContent = gone ? "Esta partida expirou. Começa uma nova." : "Sem resposta do servidor. A tua resposta está guardada: tenta de novo.";
-      $("next").textContent = gone ? "Voltar ao início" : "Tentar de novo"; show($("next"), true);
-      armedAt = performance.now() + 300;
-      return;
-    }
-    mine.phase = "feedback"; mine.reply = r; mine.points = r.points;
-    Scene.advance((mine.i + 1) / N, r.correct);
-    if (r.result) finish();
+    const ms = Math.round(mine.elapsed), ok = c.correct && ms < LIMIT;
+    // Same sum as in Codigo.gs, which works out the saved score from these answers
+    mine.streak = ok ? mine.streak + 1 : 0;
+    const gained = ok ? 100 + Math.round(50 * (1 - ms / LIMIT)) + 10 * (mine.streak - 1) : 0;
+    mine.points += gained; mine.correct += ok ? 1 : 0; mine.answers.push({ q: q.q, a, ms });
+    mine.reply = { correct: ok, gained, streak: mine.streak, info: ok ? c.info : "" };
+    mine.phase = "feedback";
+    Scene.advance((mine.i + 1) / N, ok);
+    if (mine.i === N - 1) finish();
     feedback();
   }
   function feedback() {
@@ -461,7 +457,7 @@ const Scene = window.Scene = (function () {
     }
     $("options").replaceChildren(...list);
     $("info").textContent = r.info || ""; show($("info"), !!r.info);
-    $("next").textContent = r.result ? "Ver resultado" : "Continuar"; show($("next"), true);
+    $("next").textContent = run.i === N - 1 ? "Ver resultado" : "Continuar"; show($("next"), true);
     $("count").textContent = (run.i + 1) + " de " + N; $("pts").textContent = fmt(run.points) + " pts";
     armedAt = performance.now() + 700;
     v.focus({ preventScroll: true });
@@ -469,26 +465,33 @@ const Scene = window.Scene = (function () {
   function restart() { run = null; clearToast(); Scene.place(0); go("start"); }
   function next() {
     if (!run || performance.now() < armedAt) return;
-    if (run.phase === "retry") return check();
-    if (run.phase === "lost") return restart();
     if (run.phase !== "feedback") return;
-    if (run.reply.result) { run.phase = "done"; go("result"); return result(); }
-    Object.assign(run, { q: run.reply.next, i: run.i + 1, phase: "question", elapsed: 0, chosen: null, reply: null });
+    if (run.i === N - 1) { run.phase = "done"; go("result"); return result(); }
+    Object.assign(run, { q: run.qs[run.i + 1], i: run.i + 1, phase: "question", elapsed: 0, chosen: null, reply: null });
     question();
   }
 
-  /* ---------- result: the script has already saved it with the last answer ---------- */
-  function finish() {
-    const e = run.reply.result;
-    run.entry = { name: run.name, points: e.points, correct: e.correct, total: e.total, seconds: e.seconds, playedAt: new Date().toISOString(), runId: run.id };
-    box.set("results", [run.entry, ...box.get("results", []).filter(x => x && x.runId !== run.id)].slice(0, 50));
+  /* ---------- result: saved in the background as soon as the last answer is in ---------- */
+  async function finish() {
+    const mine = run, seconds = Math.round(mine.answers.reduce((t, a) => t + a.ms, 0) / 1000);
+    mine.entry = { name: mine.name, points: mine.points, correct: mine.correct, total: N, seconds, playedAt: new Date().toISOString(), runId: mine.id };
+    mine.saved = "A guardar a pontuação…"; keep(mine.entry);
+    Store.prepare(); // questions for "Jogar outra vez"
+    const r = await Store.saveScore({ id: mine.id, name: mine.name, answers: mine.answers });
+    if (r.ok) {
+      // The sheet has the last word: a question may have been corrected during the game
+      Object.assign(mine.entry, { points: r.result.points, correct: r.result.correct }); keep(mine.entry);
+      mine.saved = r.result.saved ? "Pontuação guardada na classificação." : "A classificação está cheia. A pontuação ficou só neste dispositivo.";
+    } else mine.saved = r.reason === "network" ? "Sem ligação à classificação. A pontuação será enviada quando voltares a abrir o jogo." : "Não foi possível guardar a pontuação na classificação.";
+    if (run === mine && mine.phase === "done") result();
   }
+  function keep(entry) { box.set("results", [entry, ...box.get("results", []).filter(x => x && x.runId !== entry.runId)].slice(0, 50)); }
   function result() {
     const e = run.entry;
     $("rtitle").textContent = "Chegaste à Estrela, " + e.name + "!";
     $("rpoints").textContent = fmt(e.points);
     $("rdetail").textContent = "pontos, com " + e.correct + " de " + e.total + " respostas certas em " + clockText(e.seconds);
-    $("rsave").textContent = run.reply.result.saved ? "Pontuação guardada na classificação." : "A classificação está cheia. A pontuação ficou só neste dispositivo.";
+    $("rsave").textContent = run.saved;
   }
 
   /* ---------- leaderboard ---------- */
@@ -556,4 +559,5 @@ const Scene = window.Scene = (function () {
   buildProfile();
   $("name").value = box.get("name", "") || "";
   requestAnimationFrame(frame);
+  Store.prepare();
 })();

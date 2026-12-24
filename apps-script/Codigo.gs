@@ -1,11 +1,11 @@
 /** @OnlyCurrentDoc */
-// Subida à Estrela: runs the quiz from this spreadsheet. The answers never leave it.
+// Subida à Estrela: questions and scores, kept in this spreadsheet.
 //
-// POST {what:"start", name, avoid}      -> {ok, game, question}                  a new game, first question
-// POST {what:"answer", game, n, choice, ms} -> {ok, correct, points, next|result}   one attempt per question
-// GET  ?n=200                           -> {ok, scores}                          the leaderboard
+// GET  ?what=questions               -> {ok, questions}      a random draw, each with a salted hash of its right answer
+// POST {what:"score", id, name, answers:[{q, a, ms}]} -> {ok, result}   judged again here, then saved
+// GET  ?n=200                        -> {ok, scores}         the leaderboard
 //
-// Nothing here returns the right option, not even after a wrong answer. The score is worked out here and saved with the last answer.
+// The page checks answers by itself against the hash. This hides the answers from view, but trying the four options breaks it.
 // Tab "Perguntas": one question per row. Tab "Pontuações": one game per row.
 // Setup: see README.md. After a change: Deploy > Manage deployments > Edit > New version.
 const SHEET = 'Pontuações';
@@ -14,14 +14,13 @@ const QUESTION_SHEET = 'Perguntas';
 const QUESTION_HEADERS = ['Pergunta', 'Resposta certa', 'Errada 1', 'Errada 2', 'Errada 3', 'Explicação (facultativa)'];
 const QUESTIONS = 10;
 const LIMIT = 15000;
-const KEEP = 21600;
+const DRAW = 20;
 const MAX_ROWS = 20000;
 
 function doPost(e) {
   try {
     const d = JSON.parse(e.postData.contents);
-    if (d.what === 'start') return json_(start_(d));
-    if (d.what === 'answer') return json_(answer_(d));
+    if (d.what === 'score') return json_(score_(d));
     return json_({ ok: false, reason: 'invalid' });
   } catch (err) {
     console.error(err);
@@ -30,6 +29,7 @@ function doPost(e) {
 }
 
 function doGet(e) {
+  if (e && e.parameter && e.parameter.what === 'questions') return json_(draw_());
   const n = Math.min(200, Math.max(1, parseInt(e && e.parameter && e.parameter.n, 10) || 200));
   const sheet = tab_(SHEET), last = sheet.getLastRow();
   const rows = last > 1 ? sheet.getRange(2, 1, last - 1, HEADERS.length).getValues() : [];
@@ -41,57 +41,51 @@ function doGet(e) {
   return json_({ ok: true, scores: scores });
 }
 
-// Draws the questions, in random order and with the options shuffled. Those in "avoid" (the last game) come last.
-function start_(d) {
-  const name = cleanName_(d.name);
-  if (!name) return { ok: false, reason: 'invalid' };
-  tab_(SHEET);
+// Twice what a game needs, so the page can leave out the questions of the last game.
+function draw_() {
   const bank = shuffle_(readQuestions_().filter(x => !x.problem).map(x => x.question));
   if (bank.length < QUESTIONS) return { ok: false, reason: 'few' };
-  const avoid = new Set(Array.isArray(d.avoid) ? d.avoid.slice(0, 50).map(String) : []);
-  const drawn = bank.filter(q => !avoid.has(q.q)).concat(bank.filter(q => avoid.has(q.q))).slice(0, QUESTIONS);
-  const qs = shuffle_(drawn).map(q => {
-    const order = shuffle_([0, 1, 2, 3]);
-    return { q: q.q, options: order.map(i => q.options[i]), right: order.indexOf(0), info: q.info };
-  });
-  const id = Utilities.getUuid().replace(/-/g, '');
-  const game = { name: name, qs: qs, n: 0, points: 0, correct: 0, streak: 0, ms: 0, reply: null };
-  CacheService.getScriptCache().put(id, JSON.stringify(game), KEEP);
-  return { ok: true, game: id, question: public_(game) };
+  return { ok: true, questions: bank.slice(0, DRAW).map(q => {
+    const salt = Utilities.getUuid(), right = q.options[0];
+    return { q: q.q, options: shuffle_(q.options), salt: salt, hash: Utilities.base64Encode(digest_(salt, 0, right)), info: seal_(salt, right, q.info) };
+  }) };
 }
 
-// The lock makes "one attempt" true even for requests sent at the same moment.
-function answer_(d) {
-  const id = String(d.game);
-  if (!/^[0-9a-f]{32}$/.test(id)) return { ok: false, reason: 'invalid' };
-  const lock = LockService.getScriptLock(), cache = CacheService.getScriptCache();
-  if (!lock.tryLock(20000)) return { ok: false, reason: 'busy' };
-  try {
-    const raw = cache.get(id);
-    if (!raw) return { ok: false, reason: 'expired' };
-    const g = JSON.parse(raw);
-    // Sent again after a lost reply: same reply, whatever the choice is now
-    if (g.reply && d.n === g.n - 1) return g.reply;
-    if (d.n !== g.n || g.n >= QUESTIONS) return { ok: false, reason: 'invalid' };
-    const q = g.qs[g.n], ms = typeof d.ms === 'number' && d.ms >= 0 ? Math.min(LIMIT, d.ms) : LIMIT;
-    const correct = ms < LIMIT && d.choice === q.right;
-    g.streak = correct ? g.streak + 1 : 0;
-    const gained = correct ? 100 + Math.round(50 * (1 - ms / LIMIT)) + 10 * (g.streak - 1) : 0;
-    g.points += gained;
+function digest_(salt, k, text) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + '|' + k + '|' + text, Utilities.Charset.UTF_8);
+}
+
+// The explanation can give the answer away, so only the right answer opens it: XOR with hashes 1, 2, 3...
+function seal_(salt, right, info) {
+  if (!info) return '';
+  let key = [];
+  return Utilities.base64Encode(Utilities.newBlob(info).getBytes().map((b, i) => {
+    if (i % 32 === 0) key = digest_(salt, i / 32 + 1, right);
+    return b ^ key[i % 32];
+  }));
+}
+
+// The points come from the answers, never from the page. A question changed in the sheet during the game is judged by its new row.
+function score_(d) {
+  const id = String(d.id), name = cleanName_(d.name), list = d.answers;
+  if (!/^[0-9a-f]{32}$/.test(id) || !name || !Array.isArray(list) || list.length !== QUESTIONS) return { ok: false, reason: 'invalid' };
+  if (new Set(list.map(a => String(a && a.q))).size !== QUESTIONS) return { ok: false, reason: 'invalid' };
+  const right = new Map(readQuestions_().filter(x => !x.problem).map(x => [x.question.q, x.question.options[0]]));
+  const g = { name: name, points: 0, correct: 0, ms: 0 };
+  let streak = 0;
+  list.forEach(a => {
+    const ms = typeof a.ms === 'number' && a.ms >= 0 ? Math.min(LIMIT, a.ms) : LIMIT;
+    const correct = ms < LIMIT && typeof a.a === 'string' && right.get(a.q) === a.a;
+    streak = correct ? streak + 1 : 0;
+    g.points += correct ? 100 + Math.round(50 * (1 - ms / LIMIT)) + 10 * (streak - 1) : 0;
     g.correct += correct ? 1 : 0;
     g.ms += ms;
-    g.n += 1;
-    // The explanation can give the answer away, so it only comes with a right one
-    g.reply = { ok: true, correct: correct, gained: gained, streak: g.streak, points: g.points, info: correct ? q.info : '' };
-    if (g.n < QUESTIONS) g.reply.next = public_(g);
-    else g.reply.result = { points: g.points, correct: g.correct, total: QUESTIONS, seconds: Math.round(g.ms / 1000), saved: save_(id, g) };
-    cache.put(id, JSON.stringify(g), KEEP);
-    return g.reply;
+  });
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { ok: false, reason: 'busy' };
+  try {
+    return { ok: true, result: { points: g.points, correct: g.correct, total: QUESTIONS, seconds: Math.round(g.ms / 1000), saved: save_(id, g) } };
   } finally { lock.releaseLock(); }
-}
-
-function public_(g) {
-  return { q: g.qs[g.n].q, options: g.qs[g.n].options };
 }
 
 // A leading apostrophe keeps text as text: a name like "=1+1" must not become a formula.

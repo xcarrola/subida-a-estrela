@@ -24,17 +24,21 @@ In the repository: **Settings > Pages > Deploy from a branch**, branch `main`, f
 
 ## Change the questions
 
-Edit the **Perguntas** tab, one question per row: question, right answer, three wrong answers and an optional explanation. The right answer always goes in the second column, because the game shuffles the options. The next game already uses the changes.
+Edit the **Perguntas** tab, one question per row: question, right answer, three wrong answers and an optional explanation. The right answer always goes in the second column, because the game shuffles the options. Games that fetch their questions after a change use it. An open page can hold questions for up to 10 minutes.
 
 The game ignores incomplete rows. The menu **Subida à Estrela > Verificar perguntas** in the sheet lists them. Limits: 200 characters per question, 80 per answer and 240 per explanation.
 
 Keep the questions out of this repository: it is public, and so is its history. The game needs the sheet to be reachable, with at least 10 valid questions.
 
-## How the answers stay secret
+## How answers are checked
 
-The script draws the questions, in random order, and sends them one at a time without the right answer. Each question accepts one attempt per game. The reply says only whether it was right, and the explanation comes only with a right answer. The script also works out the score and saves it with the last answer, so a page cannot send in a score of its own.
+The page fetches 20 random questions when it opens and draws 10 of them, in random order. Each comes with a random salt and the SHA-256 hash of its right answer, so the phone checks answers with no wait. The explanation is encrypted with the right answer.
 
-`QUESTIONS` and `LIMIT` in `Codigo.gs` must match `Rules` in `game.js`.
+This keeps the answers out of plain sight, but it is not secure: anyone with basic coding skills can hash the four options and see which one matches.
+
+At the end the page sends the ten answers, not a score. The script judges them again against the sheet, works out the points and saves them once per game. If the sheet cannot be reached, the phone keeps the game and sends it later.
+
+The scoring rules are in both `game.js` (`Rules` and `check`) and `Codigo.gs`. Change them together.
 
 ## Files
 
@@ -42,14 +46,14 @@ The script draws the questions, in random order, and sends them one at a time wi
 |---|---|
 | `index.html` | Page and styles |
 | `game.js` | Scene and screens |
-| `store.js` | Talks to the Google Sheet |
+| `store.js` | Fetches questions, checks answers, sends scores |
 | `config.js` | Address of the Apps Script |
 | `route.js` | Elevation profile and landmarks |
 | `art.js` | Illustrations |
-| `apps-script/Codigo.gs` | Questions, answers, scoring and leaderboard |
+| `apps-script/Codigo.gs` | Questions, scoring and leaderboard |
 
 ## Limits
 
-The answer time is measured on the phone, so someone could claim to be faster than they were. That is worth up to 50 points per question. Anyone who plays many games can also learn the answers by elimination.
+Answers can be extracted from the hashes, and the answer time is measured on the phone. The leaderboard relies on people playing fair.
 
 Altitudes come from the EU-DEM 25 m model along the PR16 trail. Landmark positions are approximate.

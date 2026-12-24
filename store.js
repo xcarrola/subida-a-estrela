@@ -1,10 +1,11 @@
 /* store.js: talks to the Apps Script web app (apps-script/Codigo.gs) at the address in config.js.
  *   status()                         -> "ready" | "none"   none = no address configured
- *   startGame(name, avoid)           -> {ok, game, question:{q, options}}
- *   answer(game, n, choice, ms)      -> {ok, correct, gained, streak, points, info, next | result}
+ *   prepare()                        fetches questions ahead of time, so that starting is instant
+ *   startGame(avoid)                 -> {ok, id, questions:[{q, options, salt, hash, info}]}
+ *   check(question, option)          -> {correct, info}    on the device, no network
+ *   saveScore({id, name, answers})   -> {ok, result}       kept on the device and sent later when it fails
  *   topScores(n)                     -> entry[], rejects when the sheet cannot be reached
- * Failures are {ok:false, reason}: none | network | expired | few | invalid
- * The right answers and the scoring stay in the script. This page never receives them.
+ * Failures are {ok:false, reason}: none | network | few | invalid
  */
 (function () {
   "use strict";
@@ -12,6 +13,7 @@
   var URL_ = String(window.SCORES_URL || "").trim();
   var LIMIT_MS = 25000; // Apps Script can take several seconds to wake up
   var NAME_MAX = 20;
+  var N = 10; // questions per game, as Rules.N in game.js
 
   /* ---------- pure helpers ---------- */
 
@@ -64,7 +66,7 @@
   }
 
   // text/plain keeps this a "simple" request: Apps Script does not answer CORS preflights.
-  // One silent retry is safe: the script gives the same reply to an answer it has already judged.
+  // One silent retry is safe: the script saves each game id only once.
   async function post(body) {
     if (!ready()) return { ok: false, reason: "none" };
     for (var attempt = 0; ; attempt++) {
@@ -76,15 +78,75 @@
       await new Promise(function (ok) { setTimeout(ok, 800); });
     }
   }
-  function validQuestion(q) { return !!q && typeof q.q === "string" && Array.isArray(q.options) && q.options.length === 4 && q.options.every(function (o) { return typeof o === "string"; }); }
-  async function startGame(name, avoid) {
-    var r = await post({ what: "start", name: name, avoid: avoid });
-    return !r.ok || validQuestion(r.question) ? r : { ok: false, reason: "network" };
+  function validQuestion(q) {
+    return !!q && Array.isArray(q.options) && q.options.length === 4 &&
+      [q.q, q.salt, q.hash, q.info].concat(q.options).every(function (v) { return typeof v === "string"; });
   }
-  async function answer(game, n, choice, ms) {
-    var r = await post({ what: "answer", game: game, n: n, choice: choice, ms: Math.round(ms) });
-    return !r.ok || r.result || validQuestion(r.next) ? r : { ok: false, reason: "network" };
+
+  // Each draw serves one game. An old one is fetched again, so that corrections in the sheet reach the next game.
+  var FRESH_MS = 10 * 60000, draw = null;
+  function prepare() {
+    if (draw && Date.now() - draw.at < FRESH_MS) return draw.reply;
+    var mine = draw = { at: Date.now(), reply: fetchDraw() };
+    mine.reply.then(function (r) { if (!r.ok && draw === mine) draw = null; });
+    return mine.reply;
   }
+  async function fetchDraw() {
+    if (!ready()) return { ok: false, reason: "none" };
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        var r = await call(URL_ + "?what=questions");
+        if (r && r.reason === "few") return { ok: false, reason: "few" };
+        if (r && r.ok && Array.isArray(r.questions) && r.questions.length >= N && r.questions.every(validQuestion)) return r;
+      } catch (err) { /* offline, timeout or an error page */ }
+    }
+    return { ok: false, reason: "network" };
+  }
+  function shuffle(list) {
+    var a = list.slice();
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  // Questions of the last game ("avoid") only fill the gaps
+  async function startGame(avoid) {
+    var r = await prepare();
+    if (!r.ok) return r;
+    draw = null;
+    var old = new Set(Array.isArray(avoid) ? avoid : []), all = shuffle(r.questions);
+    var picked = all.filter(function (q) { return !old.has(q.q); }).concat(all.filter(function (q) { return old.has(q.q); })).slice(0, N);
+    var id = Array.from(crypto.getRandomValues(new Uint8Array(16)), function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+    return { ok: true, id: id, questions: shuffle(picked) };
+  }
+
+  async function digest(salt, k, text) {
+    return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(salt + "|" + k + "|" + text)));
+  }
+  async function check(q, option) {
+    if (option === null) return { correct: false, info: "" };
+    if (btoa(String.fromCharCode.apply(null, await digest(q.salt, 0, option))) !== q.hash) return { correct: false, info: "" };
+    var bytes = Uint8Array.from(atob(q.info), function (c) { return c.charCodeAt(0); }); // sealed with the right answer
+    for (var i = 0, key; i < bytes.length; i++) {
+      if (i % 32 === 0) key = await digest(q.salt, i / 32 + 1, option);
+      bytes[i] ^= key[i % 32];
+    }
+    return { correct: true, info: new TextDecoder().decode(bytes) };
+  }
+
+  /* ---------- scores: kept on the device until the sheet has them ---------- */
+  var PENDING = "subida:unsent";
+  function pending() { try { var l = JSON.parse(localStorage.getItem(PENDING)); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
+  function setPending(l) { try { localStorage.setItem(PENDING, JSON.stringify(l.slice(-20))); } catch (e) { /* private mode */ } }
+  function drop(id) { setPending(pending().filter(function (g) { return g && g.id !== id; })); }
+  async function saveScore(game) {
+    drop(game.id); setPending(pending().concat(game));
+    var r = await post(Object.assign({ what: "score" }, game));
+    if (r.ok || r.reason === "invalid") drop(game.id);
+    return r;
+  }
+  async function sendPending() {
+    for (var g of pending()) if (g && !(await saveScore(g)).ok) return;
+  }
+
   async function topScores(n) {
     if (!ready()) throw new Error("no address");
     var r = await call(URL_ + "?n=" + (n || 200));
@@ -95,8 +157,11 @@
   // Left over from the version that kept questions and unsent scores on the device
   try { localStorage.removeItem("subida:bank"); localStorage.removeItem("subida:pending"); } catch (e) { /* private mode */ }
 
+  addEventListener("online", sendPending);
+  sendPending();
+
   window.Store = {
-    startGame: startGame, answer: answer, topScores: topScores,
+    prepare: prepare, startGame: startGame, check: check, saveScore: saveScore, topScores: topScores,
     status: function () { return ready() ? "ready" : "none"; },
     util: { cleanName: cleanName, nameKey: nameKey, cleanEntry: cleanEntry, byRank: byRank, bestPerPlayer: bestPerPlayer }
   };
