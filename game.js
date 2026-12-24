@@ -436,8 +436,7 @@ const Scene = window.Scene = (function () {
   // The note about a landmark: shown on arrival, gone when the next question comes
   function note(q) {
     const t = $("toast");
-    t.children[0].textContent = q.name + ", " + fmt(Math.round(q.alt)) + " m";
-    t.children[1].textContent = q.blurb || "";
+    t.textContent = q.name + ", " + fmt(Math.round(q.alt)) + " m";
     t.classList.add("on");
   }
   function clearNote() { $("toast").classList.remove("on"); }
@@ -513,8 +512,8 @@ const Scene = window.Scene = (function () {
     clearNote();
     run.asked.push(q.q); box.set("last", run.asked); // the next game prefers other questions
     $("play").classList.remove("fb"); $("play").scrollTop = 0;
-    for (const id of ["verdict", "info", "note", "next"]) show($(id), false);
-    show($("clock"), true);
+    for (const id of ["verdict", "info", "next"]) show($(id), false);
+    show($("clock"), true); show($("q"), true);
     $("q").textContent = q.q; $("q").classList.toggle("long", q.q.length > 90);
     $("options").replaceChildren(...q.options.map((o, i) => { const b = el("button", o); b.type = "button"; b.onclick = () => answer(i); return b; }));
     $("count").textContent = (run.i + 1) + " de " + N; $("pts").textContent = fmt(run.points) + " pts";
@@ -544,30 +543,25 @@ const Scene = window.Scene = (function () {
     mine.streak = ok ? mine.streak + 1 : 0;
     const gained = ok ? 100 + Math.round(50 * (1 - ms / LIMIT)) + 10 * (mine.streak - 1) : 0;
     mine.points += gained; mine.correct += ok ? 1 : 0; mine.answers.push({ q: q.q, a, ms });
-    mine.reply = { correct: ok, gained, streak: mine.streak, info: ok ? c.info : "" };
+    mine.reply = { correct: ok, gained, info: ok ? c.info : "" };
     mine.phase = "feedback"; mine.there = false;
-    mine.reply.note = ok ? joined(Scene.join(), mine.correct) : a === null ? "O tempo fugiu. À próxima é mais depressa." : ASK[mine.i % ASK.length];
+    if (ok) Scene.join();
     Scene.advance((mine.i + 1) / N, ok);
     if (mine.i === N - 1) finish();
     feedback();
   }
-  const ASK = ["Esta é para perguntar aos mais velhos.", "Dá uma volta pela vila e pergunta.", "Alguém lá em casa há de saber.", "Boa pergunta para levar ao café."];
-  const joined = (who, n) => !who ? "" : who + " junta-se à subida. " + (n === 1 ? "Já não vais só." : "Já são " + n + " contigo.");
   function feedback() {
     const q = run.q, r = run.reply, v = $("verdict");
-    $("play").classList.add("fb"); $("play").scrollTop = 0; show($("clock"), false);
-    v.textContent = r.correct ? "Certo! +" + r.gained + " pontos" : run.chosen === null ? "Acabou o tempo" : "Não é essa";
-    if (r.correct && r.streak > 1) v.textContent += " (" + r.streak + " seguidas)";
+    $("play").classList.add("fb"); $("play").scrollTop = 0; show($("clock"), false); show($("q"), false);
+    v.textContent = r.correct ? "Certo! +" + r.gained : run.chosen === null ? "Acabou o tempo" : "Não é essa";
     v.style.color = r.correct ? "var(--good)" : "var(--bad)"; show(v, true);
-    $("q").classList.add("long");
     const list = [];
     if (run.chosen !== null) {
       const b = el("button", null, r.correct ? "right" : "wrong"); b.type = "button"; b.disabled = true;
-      b.append(el("span", q.options[run.chosen]), el("small", r.correct ? "Resposta certa" : "A tua resposta")); list.push(b);
+      b.textContent = q.options[run.chosen]; list.push(b);
     }
     $("options").replaceChildren(...list);
     $("info").textContent = r.info || ""; show($("info"), !!r.info);
-    $("note").textContent = r.note || ""; show($("note"), !!r.note);
     nextLabel(); show($("next"), true);
     $("count").textContent = (run.i + 1) + " de " + N; $("pts").textContent = fmt(run.points) + " pts";
     armedAt = performance.now() + 700;
@@ -587,22 +581,22 @@ const Scene = window.Scene = (function () {
   async function finish() {
     const mine = run, seconds = Math.round(mine.answers.reduce((t, a) => t + a.ms, 0) / 1000);
     mine.entry = { name: mine.name, points: mine.points, correct: mine.correct, total: N, seconds, playedAt: new Date().toISOString(), runId: mine.id };
-    mine.saved = "A guardar a pontuação…"; keep(mine.entry);
+    mine.saved = ""; keep(mine.entry);
     Store.prepare(); // questions for "Jogar outra vez"
     const r = await Store.saveScore({ id: mine.id, name: mine.name, answers: mine.answers });
     if (r.ok) {
       // The sheet has the last word: a question may have been corrected during the game
       Object.assign(mine.entry, { points: r.result.points, correct: r.result.correct }); keep(mine.entry);
-      mine.saved = r.result.saved ? "Pontuação guardada na classificação." : "A classificação está cheia. A pontuação ficou só neste dispositivo.";
+      mine.saved = r.result.saved ? "" : "A classificação está cheia. A pontuação ficou só neste dispositivo.";
     } else mine.saved = r.reason === "network" ? "Sem ligação à classificação. A pontuação será enviada quando voltares a abrir o jogo." : "Não foi possível guardar a pontuação na classificação.";
     if (run === mine && mine.phase === "done") result();
   }
   const LEVELS = [
-    [10, "De Unhais, de gema!", "Tudo certo. A vila inteira subiu contigo."],
-    [8, "Gente da casa", "Conheces a vila como poucos."],
-    [5, "Já és da terra", "Falta pouco para saberes as histórias todas."],
-    [2, "Visita de domingo", "Já reconheces umas caras. Volta mais vezes."],
-    [0, "De passagem", "Está na hora de vires conhecer Unhais."]
+    [10, "De Unhais, de gema!"],
+    [8, "Gente da casa"],
+    [5, "Já és da terra"],
+    [2, "Visita de domingo"],
+    [0, "De passagem"]
   ];
   const level = n => LEVELS.find(l => n >= l[0]);
   async function share(ev) { // from the result screen with the score, from the start screen as a plain invitation
@@ -622,10 +616,10 @@ const Scene = window.Scene = (function () {
     const e = run.entry;
     $("rtitle").textContent = "Chegaste à Torre, " + e.name + "!";
     const l = level(e.correct);
-    $("rlevel").textContent = l[1]; $("rline").textContent = l[2];
+    $("rlevel").textContent = l[1];
     $("rpoints").textContent = fmt(e.points);
     $("rdetail").textContent = "pontos, " + e.correct + " de " + e.total + " certas em " + clockText(e.seconds);
-    $("rsave").textContent = run.saved;
+    $("rsave").textContent = run.saved; show($("rsave"), !!run.saved);
   }
 
   /* ---------- suggest a question: it goes to the sheet for review, never straight into the game ---------- */
@@ -694,9 +688,6 @@ const Scene = window.Scene = (function () {
   /* ---------- wiring ---------- */
   $("startform").onsubmit = ev => { ev.preventDefault(); begin(); };
   $("name").onchange = checkName;
-  const count = n => { if (n >= N) $("bank").textContent = n; }; // the last known number shows until the sheet answers
-  count(box.get("count", 0));
-  Store.prepare().then(r => { if (r.ok && Number.isInteger(r.total)) { box.set("count", r.total); count(r.total); } });
   $("name").oninput = () => show($("taken"), false);
   $("itsme").onclick = () => begin(true);
   $("notme").onclick = () => { show($("taken"), false); $("name").focus(); $("name").select(); };
