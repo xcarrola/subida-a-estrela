@@ -418,18 +418,28 @@ const Scene = window.Scene = (function () {
   }
 
   /* ---------- a run ---------- */
-  function bank() {
-    const own = (window.QUESTIONS || []).filter(q => U.validateQuestion(q).ok);
-    return own;
+  // The sheet's questions when it has enough of them, otherwise the bundled reserve
+  async function bank() {
+    const sheet = await Store.questions(6000);
+    if (sheet.length >= N) return { list: sheet, version: "folha" };
+    return { list: (window.QUESTIONS || []).filter(q => U.validateQuestion(q).ok), version: String(window.QUESTIONS_VERSION || "").slice(0, 12) };
   }
-  function begin() {
+  let starting = false;
+  async function begin() {
+    if (starting) return;
     const name = U.cleanName($("name").value), err = $("nameerr");
     const fail = m => { err.textContent = m; show(err, true); $("name").focus(); };
     if (!name) return fail("Escreve o teu nome para começares.");
+    show(err, false);
+    const b = $("startform").querySelector("button[type=submit]");
+    starting = true; b.textContent = "A preparar a mochila…";
+    const { list, version } = await bank();
+    starting = false; b.textContent = "Começar";
+    if (overlay) close();
     let qs;
-    try { qs = Rules.draw(bank(), N, box.get("last", [])); } catch (e) { return fail("Ainda não há perguntas suficientes para jogar."); }
+    try { qs = Rules.draw(list, N, box.get("last", [])); } catch (e) { return fail("Ainda não há perguntas suficientes para jogar."); }
     show(err, false); $("name").value = name; box.set("name", name); box.set("last", qs.map(q => q.id));
-    run = { id: U.newRunId(), name, qs, i: 0, phase: "question", elapsed: 0, chosen: null, gained: 0, points: 0, correct: 0, streak: 0, ms: 0, entry: null };
+    run = { id: U.newRunId(), name, qs, bank: version, i: 0, phase: "question", elapsed: 0, chosen: null, gained: 0, points: 0, correct: 0, streak: 0, ms: 0, entry: null };
     clearToast(); Scene.place(0); go("play"); question(); Scene.begin();
   }
   function question() {
@@ -490,7 +500,7 @@ const Scene = window.Scene = (function () {
     run.entry = {
       name: run.name, points: run.points, correct: run.correct, total: N, seconds: Math.round(run.ms / 1000),
       playedAt: new Date().toISOString().replace(/\.\d+Z$/, ".000Z"),
-      bank: String(window.QUESTIONS_VERSION || "").slice(0, 12), runId: run.id
+      bank: run.bank, runId: run.id
     };
     box.set("results", [run.entry, ...box.get("results", []).filter(e => e && e.runId !== run.id)].slice(0, 50));
     save();

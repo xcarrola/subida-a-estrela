@@ -2,9 +2,9 @@
 
 A quiz game for phones. Ten questions take a hiker from Unhais da Serra (658 m) to Estrela, the summit of the Serra (1993 m), along the PR16 trail.
 
-It is a static site with no build step. Scores go to a Google Sheet through a small Apps Script.
+It is a static site with no build step. Scores and questions live in a Google Sheet, behind a small Apps Script.
 
-## Set up the scores (Google Sheet)
+## Set up the Google Sheet
 
 1. Create a new Google Sheet.
 2. Open **Extensions > Apps Script**. Replace everything in the editor with `apps-script/Codigo.gs` and save.
@@ -13,7 +13,7 @@ It is a static site with no build step. Scores go to a Google Sheet through a sm
 5. Google asks you to authorise the script. It may warn that the app is not verified, because you wrote it yourself: open **Advanced** and continue.
 6. Copy the web app address, which ends in `/exec`, into `config.js`.
 
-Opening that address in a browser should show `{"ok":true,"scores":[]}`.
+Opening that address in a browser should show `{"ok":true,"scores":[]}`. It also creates the tabs **Pontuações** and **Perguntas**.
 
 The sheet stays private. Delete a row to remove a score.
 After changing the script, use **Deploy > Manage deployments > Edit > New version**. This keeps the same address.
@@ -24,7 +24,11 @@ In the repository: **Settings > Pages > Deploy from a branch**, branch `main`, f
 
 ## Change the questions
 
-Edit `questions.js`. Each question has a unique `id`, the text `q`, four `options`, the index of the right one in `answer` (0 to 3) and an optional `info` shown afterwards. The bank needs at least 10 questions. Update `QUESTIONS_VERSION` when the list changes.
+Edit the **Perguntas** tab, one question per row: question, right answer, three wrong answers and an optional explanation. The right answer always goes in the second column, because the game shuffles the options. Players get the changes the next time they open the page.
+
+The game ignores incomplete rows. The menu **Subida à Estrela > Verificar perguntas** in the sheet lists them. Limits: 200 characters per question, 80 per answer and 240 per explanation.
+
+`questions.js` is a reserve. The game uses it when the sheet does not answer or has fewer than 10 valid questions.
 
 If you change the time limit or the scoring in `game.js`, change the matching rules in `check_` in `Codigo.gs`.
 
@@ -34,9 +38,9 @@ If you change the time limit or the scoring in `game.js`, change the matching ru
 |---|---|
 | `index.html` | Page and styles |
 | `game.js` | Rules, scene and screens |
-| `store.js` | Saving and reading scores |
+| `store.js` | Talks to the Google Sheet |
 | `config.js` | Address of the Apps Script |
-| `questions.js` | Question bank |
+| `questions.js` | Reserve questions |
 | `route.js` | Elevation profile and landmarks |
 | `art.js` | Illustrations |
 | `apps-script/Codigo.gs` | Script for the Google Sheet |

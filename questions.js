@@ -1,11 +1,8 @@
-/* PERGUNTAS PROVISÓRIAS: servem só para experimentar o jogo.
- * A lista definitiva, sobre Unhais da Serra e a Serra da Estrela, substitui este ficheiro.
+/* PERGUNTAS DE RESERVA. O jogo usa o separador "Perguntas" da Google Sheet.
+ * Estas só entram quando a folha não responde ou tem menos de 10 perguntas válidas.
  *
  * Formato: {id, q, options:[4 textos diferentes], answer: índice (0-3) da certa, info}
- * - O id tem de ser único e não deve mudar.
- * - O banco pode ter qualquer tamanho a partir de 10 perguntas.
- * - A ordem das opções aqui não interessa: o jogo baralha-as em cada partida.
- * - Muda QUESTIONS_VERSION (até 12 caracteres) quando mudares a lista. Fica gravada em cada pontuação.
+ * O jogo baralha a ordem das opções em cada partida.
  */
 window.QUESTIONS_VERSION = "provisorio-1";
 window.QUESTIONS = [

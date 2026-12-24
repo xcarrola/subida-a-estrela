@@ -1,8 +1,10 @@
-/* store.js: scores live in a Google Sheet, behind an Apps Script web app (apps-script/Codigo.gs).
+/* store.js: scores and questions live in a Google Sheet, behind an Apps Script web app (apps-script/Codigo.gs).
  * The address comes from config.js. Another backend only has to keep these methods:
  *   status()             -> "ready" | "none"      none = no address configured
  *   init()               -> Promise<boolean>      also resends scores that failed to save earlier
  *   saveScore(entry)     -> Promise<{ok, reason}> reason: none | invalid | full | timeout | error
+ *   questions(ms)        -> Promise<question[]>   the sheet's bank; waits at most ms, then falls back to the copy
+ *                                                 kept from the last visit, or [] when there is none
  *   topScores(n)         -> Promise<entry[]>      rejects when the sheet cannot be reached
  * Scores are computed on the phone, so they can be forged. The script only rejects impossible ones.
  */
@@ -109,12 +111,33 @@
   function init() {
     return started = started || (async function () {
       if (!ready()) return false;
+      loadQuestions();
       for (var e of pending()) {
         var r = await send(e);
         if (r.ok || r.reason === "invalid") drop(e.runId); else break;
       }
       return true;
     })();
+  }
+  var BANK = "subida:bank", loading = null;
+  function cleanBank(list) {
+    return (Array.isArray(list) ? list : []).map(function (x) {
+      var v = validateQuestion(x);
+      return v.ok ? Object.assign({ id: "s:" + v.value.q }, v.value) : null;
+    }).filter(Boolean);
+  }
+  function loadQuestions() {
+    return loading = loading || call(URL_ + "?what=questions").then(function (r) {
+      if (!r || !r.ok || !Array.isArray(r.questions)) throw new Error("bad answer");
+      try { localStorage.setItem(BANK, JSON.stringify(r.questions)); } catch (e) { /* private mode */ }
+      return cleanBank(r.questions);
+    }).catch(function () { loading = null; return null; }); // the next game tries again
+  }
+  async function questions(ms) {
+    if (!ready()) return [];
+    var list = await Promise.race([loadQuestions(), new Promise(function (r) { setTimeout(r, ms, null); })]);
+    if (list) return list;
+    try { return cleanBank(JSON.parse(localStorage.getItem(BANK))); } catch (e) { return []; }
   }
   async function topScores(n) {
     if (!ready()) throw new Error("no address");
@@ -124,7 +147,7 @@
   }
 
   window.Store = {
-    init: init, saveScore: saveScore, topScores: topScores,
+    init: init, questions: questions, saveScore: saveScore, topScores: topScores,
     status: function () { return ready() ? "ready" : "none"; },
     util: { NAME_MAX: NAME_MAX, cleanName: cleanName, nameKey: nameKey, validateQuestion: validateQuestion, cleanEntry: cleanEntry, byRank: byRank, bestPerPlayer: bestPerPlayer, newRunId: newRunId }
   };
