@@ -6,12 +6,15 @@
 // GET  ?n=200                        -> {ok, scores}         the leaderboard
 //
 // The page checks answers by itself against the hash. This hides the answers from view, but trying the four options breaks it.
-// Tab "Perguntas": one question per row. Tab "Pontuações": one game per row.
+// Tab "Perguntas": one question per row. Tab "Pontuações": one game per row. Tab "Respostas": one answer per row, ten per game.
+// Menu "Recalcular pontuações": judges the saved answers again after a question is corrected.
 // Setup: see README.md. After a change: Deploy > Manage deployments > Edit > New version.
 const SHEET = 'Pontuações';
 const HEADERS = ['Data', 'Nome', 'Pontos', 'Certas', 'Segundos', 'Versão das perguntas', 'Id'];
 const QUESTION_SHEET = 'Perguntas';
 const QUESTION_HEADERS = ['Pergunta', 'Resposta certa', 'Errada 1', 'Errada 2', 'Errada 3', 'Explicação (facultativa)'];
+const ANSWER_SHEET = 'Respostas';
+const ANSWER_HEADERS = ['Data', 'Id da partida', 'Nome', 'N.º', 'Pergunta', 'Resposta dada', 'Milissegundos', 'Resposta certa', 'Acertou', 'Pontos'];
 const QUESTIONS = 10;
 const LIMIT = 15000;
 const DRAW = 20;
@@ -70,32 +73,112 @@ function score_(d) {
   const id = String(d.id), name = cleanName_(d.name), list = d.answers;
   if (!/^[0-9a-f]{32}$/.test(id) || !name || !Array.isArray(list) || list.length !== QUESTIONS) return { ok: false, reason: 'invalid' };
   if (new Set(list.map(a => String(a && a.q))).size !== QUESTIONS) return { ok: false, reason: 'invalid' };
-  const right = new Map(readQuestions_().filter(x => !x.problem).map(x => [x.question.q, x.question.options[0]]));
-  const g = { name: name, points: 0, correct: 0, ms: 0 };
-  let streak = 0;
-  list.forEach(a => {
-    const ms = typeof a.ms === 'number' && a.ms >= 0 ? Math.min(LIMIT, a.ms) : LIMIT;
-    const correct = ms < LIMIT && typeof a.a === 'string' && right.get(a.q) === a.a;
-    streak = correct ? streak + 1 : 0;
-    g.points += correct ? 100 + Math.round(50 * (1 - ms / LIMIT)) + 10 * (streak - 1) : 0;
-    g.correct += correct ? 1 : 0;
-    g.ms += ms;
+  const right = rightAnswers_();
+  const answers = list.map(a => {
+    const q = text_(a.q, 200), given = typeof a.a === 'string' ? text_(a.a, 80) : '';
+    const ms = typeof a.ms === 'number' && a.ms >= 0 ? Math.min(LIMIT, Math.round(a.ms)) : LIMIT;
+    const key = (right.get(q) || [''])[0];
+    return { q: q, given: given, ms: ms, right: key, correct: key !== '' && ms < LIMIT && given === key };
   });
+  const g = Object.assign(grade_(answers), { name: name, ms: answers.reduce((t, a) => t + a.ms, 0) });
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) return { ok: false, reason: 'busy' };
   try {
-    return { ok: true, result: { points: g.points, correct: g.correct, total: QUESTIONS, seconds: Math.round(g.ms / 1000), saved: save_(id, g) } };
+    return { ok: true, result: { points: g.points, correct: g.correct, total: QUESTIONS, seconds: Math.round(g.ms / 1000), saved: save_(id, g, answers) } };
   } finally { lock.releaseLock(); }
 }
 
-// A leading apostrophe keeps text as text: a name like "=1+1" must not become a formula.
-function save_(id, g) {
-  const sheet = tab_(SHEET), last = sheet.getLastRow();
+// Adds the points to each answer, in game order, and returns the totals. Same sum as check() in game.js.
+function grade_(answers) {
+  const g = { points: 0, correct: 0 };
+  let streak = 0;
+  answers.forEach(a => {
+    streak = a.correct ? streak + 1 : 0;
+    a.points = a.correct ? 100 + Math.round(50 * (1 - a.ms / LIMIT)) + 10 * (streak - 1) : 0;
+    g.points += a.points;
+    g.correct += a.correct ? 1 : 0;
+  });
+  return g;
+}
+
+// Question -> its four options, the right one first
+function rightAnswers_() {
+  return new Map(readQuestions_().filter(x => !x.problem).map(x => [x.question.q, x.question.options]));
+}
+
+function text_(v, max) {
+  return String(v == null ? '' : v).trim().slice(0, max);
+}
+
+// A leading apostrophe keeps text as text: a name like "=1+1" must not become a formula, nor "1974" a number.
+// The answers go first: if the script stops halfway, the page sends the game again and the score row is still missing.
+function save_(id, g, answers) {
+  const sheet = tab_(SHEET), last = sheet.getLastRow(), now = new Date();
   if (last > MAX_ROWS) return false;
   if (last > 1 && sheet.getRange(2, 7, last - 1, 1).getValues().some(r => String(r[0]) === id)) return true;
-  sheet.appendRow([new Date(), "'" + g.name, g.points, g.correct, Math.round(g.ms / 1000), 'folha', "'" + id]);
+  const log = tab_(ANSWER_SHEET), rows = answers.map((a, i) =>
+    [now, "'" + id, "'" + g.name, i + 1, "'" + a.q, "'" + a.given, a.ms, "'" + a.right, a.correct ? 'Sim' : 'Não', a.points]);
+  const from = log.getLastRow() + 1, missing = from + rows.length - 1 - log.getMaxRows();
+  if (missing > 0) log.insertRowsAfter(log.getMaxRows(), missing + 1000);
+  log.getRange(from, 1, rows.length, ANSWER_HEADERS.length).setValues(rows);
+  sheet.appendRow([now, "'" + g.name, g.points, g.correct, Math.round(g.ms / 1000), 'folha', "'" + id]);
   SpreadsheetApp.flush();
   return true;
+}
+
+// Judges every saved answer against the questions as they are now. Nothing is written here.
+// An answer keeps its old verdict when its question is gone or reworded, or when it is no longer one of the four options
+// (a typo was fixed): the sheet cannot tell what it would be now.
+function rejudge_() {
+  const log = tab_(ANSWER_SHEET), sheet = tab_(SHEET), right = rightAnswers_(), games = new Map(), kept = new Set();
+  const data = log.getLastRow() > 1 ? log.getRange(2, 1, log.getLastRow() - 1, ANSWER_HEADERS.length).getValues() : [];
+  data.forEach((r, i) => {
+    const id = String(r[1]), q = String(r[4]), given = String(r[5]), ms = Number(r[6]), was = r[8] === 'Sim', now = right.get(q);
+    if (!id || !(r[3] >= 1 && r[3] <= QUESTIONS)) return;
+    const a = { row: i + 2, given: given, ms: ms, right: String(r[7]), correct: was, was: was, oldPoints: r[9] };
+    if (!now) kept.add(q);
+    else {
+      a.right = now[0];
+      if (given && now.indexOf(given) >= 0) a.correct = ms < LIMIT && given === now[0];
+      else if (given) kept.add(q);
+    }
+    if (!games.has(id)) games.set(id, []);
+    games.get(id)[r[3] - 1] = a; // a row written twice counts once
+  });
+  const last = sheet.getLastRow(), changes = [];
+  const scores = last > 1 ? sheet.getRange(2, 1, last - 1, HEADERS.length).getValues() : [];
+  scores.forEach((r, i) => {
+    const answers = games.get(String(r[6]));
+    if (!answers || answers.filter(a => a).length !== QUESTIONS || !answers.some(a => a.correct !== a.was)) return;
+    const g = grade_(answers);
+    changes.push({ row: i + 2, name: String(r[1]), before: r[2], points: g.points, correct: g.correct, answers: answers });
+  });
+  return { changes: changes, kept: Array.from(kept), noAnswers: scores.filter(r => r[6] !== '' && !games.has(String(r[6]))).length };
+}
+
+function recalcularPontuacoes() {
+  const ui = SpreadsheetApp.getUi(), lock = LockService.getScriptLock(), found = rejudge_();
+  let notes = '';
+  if (found.noAnswers) notes += '\n\nPartidas sem respostas guardadas, que ficam como estão: ' + found.noAnswers + '.';
+  if (found.kept.length) notes += '\n\nPerguntas ou respostas com o texto alterado, que mantêm a correção antiga:\n' + found.kept.slice(0, 10).map(q => '• ' + q).join('\n');
+  if (!found.changes.length) return ui.alert('Recalcular pontuações', 'Nenhuma pontuação muda.' + notes, ui.ButtonSet.OK);
+  const list = found.changes.slice(0, 20).map(c => c.name + ': ' + c.before + ' → ' + c.points).join('\n');
+  const more = found.changes.length > 20 ? '\n… e mais ' + (found.changes.length - 20) : '';
+  const ask = 'Partidas que mudam: ' + found.changes.length + '\n\n' + list + more + notes + '\n\nAplicar estas alterações?';
+  if (ui.alert('Recalcular pontuações', ask, ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+  if (!lock.tryLock(20000)) return ui.alert('A folha está ocupada. Tenta de novo.');
+  try {
+    // Judged again: rows may have moved while the question was on screen
+    const sheet = tab_(SHEET), log = tab_(ANSWER_SHEET), changes = rejudge_().changes;
+    changes.forEach(c => {
+      sheet.getRange(c.row, 3, 1, 2).setValues([[c.points, c.correct]]);
+      c.answers.forEach(a => {
+        if (a.correct !== a.was || a.points !== a.oldPoints) log.getRange(a.row, 8, 1, 3).setValues([["'" + a.right, a.correct ? 'Sim' : 'Não', a.points]]);
+      });
+    });
+    SpreadsheetApp.flush();
+    ui.alert('Pontuações atualizadas: ' + changes.length + '.');
+  } finally { lock.releaseLock(); }
 }
 
 function cleanName_(v) {
@@ -133,7 +216,7 @@ function readQuestions_() {
 }
 
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu('Subida à Estrela').addItem('Verificar perguntas', 'verificarPerguntas').addToUi();
+  SpreadsheetApp.getUi().createMenu('Subida à Estrela').addItem('Verificar perguntas', 'verificarPerguntas').addItem('Recalcular pontuações', 'recalcularPontuacoes').addToUi();
 }
 
 function verificarPerguntas() {
@@ -148,7 +231,7 @@ function verificarPerguntas() {
 function tab_(name) {
   const file = SpreadsheetApp.getActiveSpreadsheet(), found = file.getSheetByName(name);
   if (found) return found;
-  const heads = name === SHEET ? HEADERS : QUESTION_HEADERS, sheet = file.insertSheet(name);
+  const heads = { [SHEET]: HEADERS, [ANSWER_SHEET]: ANSWER_HEADERS }[name] || QUESTION_HEADERS, sheet = file.insertSheet(name);
   if (name === QUESTION_SHEET) sheet.getRange('A:F').setNumberFormat('@');
   sheet.getRange(1, 1, 1, heads.length).setValues([heads]).setFontWeight('bold');
   sheet.setFrozenRows(1);

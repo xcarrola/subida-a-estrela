@@ -13,7 +13,7 @@ It is a static site with no build step. Scores and questions live in a Google Sh
 5. Google asks you to authorise the script. It may warn that the app is not verified, because you wrote it yourself: open **Advanced** and continue.
 6. Copy the web app address, which ends in `/exec`, into `config.js`.
 
-Opening that address in a browser should show the leaderboard, `{"ok":true,"scores":[...]}`. The tabs **Pontuações** and **Perguntas** are created on first use.
+Opening that address in a browser should show the leaderboard, `{"ok":true,"scores":[...]}`. The tabs **Pontuações**, **Perguntas** and **Respostas** are created on first use.
 
 The sheet stays private. Delete a row to remove a score.
 After changing the script, use **Deploy > Manage deployments > Edit > New version**. This keeps the same address.
@@ -29,6 +29,17 @@ Edit the **Perguntas** tab, one question per row: question, right answer, three 
 The game ignores incomplete rows. The menu **Subida à Estrela > Verificar perguntas** in the sheet lists them. Limits: 200 characters per question, 80 per answer and 240 per explanation.
 
 Keep the questions out of this repository: it is public, and so is its history. The game needs the sheet to be reachable, with at least 10 valid questions.
+
+## Correct a question and fix past scores
+
+The **Respostas** tab keeps one row per answer: the game, the player, the question, the answer given, the time and the verdict.
+
+1. Correct the question in **Perguntas**. To change which option is right, swap the texts between the columns.
+2. Choose **Subida à Estrela > Recalcular pontuações**. It lists the scores that would change and asks before writing anything.
+
+It finds questions by their text. If you reword a question, or change the text of an option, answers that used the old text keep their old verdict, and the menu says so. When both need fixing, change the right answer first, recalculate, then change the wording.
+
+Games saved before this tab existed cannot be recalculated.
 
 ## How answers are checked
 
