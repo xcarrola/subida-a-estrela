@@ -1,12 +1,10 @@
-/* store.js: scores and questions live in a Google Sheet, behind an Apps Script web app (apps-script/Codigo.gs).
- * The address comes from config.js. Another backend only has to keep these methods:
- *   status()             -> "ready" | "none"      none = no address configured
- *   init()               -> Promise<boolean>      also resends scores that failed to save earlier
- *   saveScore(entry)     -> Promise<{ok, reason}> reason: none | invalid | full | timeout | error
- *   questions(ms)        -> Promise<question[]>   the sheet's bank; waits at most ms, then falls back to the copy
- *                                                 kept from the last visit, or [] when there is none
- *   topScores(n)         -> Promise<entry[]>      rejects when the sheet cannot be reached
- * Scores are computed on the phone, so they can be forged. The script only rejects impossible ones.
+/* store.js: talks to the Apps Script web app (apps-script/Codigo.gs) at the address in config.js.
+ *   status()                         -> "ready" | "none"   none = no address configured
+ *   startGame(name, avoid)           -> {ok, game, question:{q, options}}
+ *   answer(game, n, choice, ms)      -> {ok, correct, gained, streak, points, info, next | result}
+ *   topScores(n)                     -> entry[], rejects when the sheet cannot be reached
+ * Failures are {ok:false, reason}: none | network | expired | few | invalid
+ * The right answers and the scoring stay in the script. This page never receives them.
  */
 (function () {
   "use strict";
@@ -14,7 +12,6 @@
   var URL_ = String(window.SCORES_URL || "").trim();
   var LIMIT_MS = 25000; // Apps Script can take several seconds to wake up
   var NAME_MAX = 20;
-  var KEY = "subida:pending";
 
   /* ---------- pure helpers ---------- */
 
@@ -26,22 +23,6 @@
   // Case- and accent-insensitive key to group plays by player.
   function nameKey(v) {
     return cleanName(v).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
-  }
-
-  function validateQuestion(x) {
-    var errors = [];
-    var q = String(x && x.q != null ? x.q : "").trim();
-    var raw = x && Array.isArray(x.options) ? x.options : [];
-    var options = raw.map(function (o) { return String(o == null ? "" : o).trim(); });
-    var answer = x ? x.answer : null;
-    if (!q) errors.push("Escreve a pergunta.");
-    if (q.length > 200) errors.push("A pergunta não pode passar de 200 caracteres.");
-    if (options.length !== 4 || options.some(function (o) { return !o; })) errors.push("Preenche as quatro opções.");
-    else if (new Set(options.map(function (o) { return o.normalize("NFC").toLowerCase(); })).size !== 4) errors.push("As quatro opções têm de ser diferentes.");
-    if (options.some(function (o) { return o.length > 80; })) errors.push("Cada opção pode ter até 80 caracteres.");
-    if (!Number.isInteger(answer) || answer < 0 || answer > 3) errors.push("Marca a opção certa.");
-    var info = String(x && x.info != null ? x.info : "").trim().slice(0, 240);
-    return { ok: !errors.length, errors: errors, value: { q: q, options: options, answer: answer, info: info } };
   }
 
   // Database rows are untrusted: rebuild every field, return null when it makes no sense.
@@ -69,10 +50,6 @@
     });
   }
 
-  function newRunId() {
-    return Array.from(crypto.getRandomValues(new Uint8Array(10)), function (b) { return b.toString(16).padStart(2, "0"); }).join("");
-  }
-
   /* ---------- Google Sheet backend ---------- */
 
   function ready() { return /^https:\/\/script\.google\.com\/.+\/exec$/.test(URL_) || /^http:\/\/localhost[:/]/.test(URL_); }
@@ -86,58 +63,27 @@
     } finally { clearTimeout(t); }
   }
 
-  // Scores that could not be sent wait on this device. The script ignores a runId it already has, so resending is safe.
-  function pending() { try { var v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
-  function keep(list) { try { localStorage.setItem(KEY, JSON.stringify(list.slice(-20))); } catch (e) { /* private mode */ } }
-  function drop(id) { keep(pending().filter(function (e) { return e.runId !== id; })); }
-
-  async function send(e) {
-    // text/plain keeps this a "simple" request: Apps Script does not answer CORS preflights.
-    try {
-      var r = await call(URL_, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(e) });
-      return r && r.ok ? { ok: true } : { ok: false, reason: r && r.reason === "invalid" ? "invalid" : r && r.reason === "full" ? "full" : "error" };
-    } catch (err) { return { ok: false, reason: err && err.name === "AbortError" ? "timeout" : "error" }; }
-  }
-  async function saveScore(entry) {
-    var e = cleanEntry(entry);
-    if (!e) return { ok: false, reason: "invalid" };
+  // text/plain keeps this a "simple" request: Apps Script does not answer CORS preflights.
+  // One silent retry is safe: the script gives the same reply to an answer it has already judged.
+  async function post(body) {
     if (!ready()) return { ok: false, reason: "none" };
-    keep(pending().filter(function (x) { return x.runId !== e.runId; }).concat(e));
-    var r = await send(e);
-    if (r.ok || r.reason === "invalid") drop(e.runId);
-    return r;
+    for (var attempt = 0; ; attempt++) {
+      try {
+        var r = await call(URL_, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) });
+        if (r && (r.ok || (r.reason !== "busy" && r.reason !== "error"))) return r;
+      } catch (err) { /* offline, timeout or an error page */ }
+      if (attempt) return { ok: false, reason: "network" };
+      await new Promise(function (ok) { setTimeout(ok, 800); });
+    }
   }
-  var started = null;
-  function init() {
-    return started = started || (async function () {
-      if (!ready()) return false;
-      loadQuestions();
-      for (var e of pending()) {
-        var r = await send(e);
-        if (r.ok || r.reason === "invalid") drop(e.runId); else break;
-      }
-      return true;
-    })();
+  function validQuestion(q) { return !!q && typeof q.q === "string" && Array.isArray(q.options) && q.options.length === 4 && q.options.every(function (o) { return typeof o === "string"; }); }
+  async function startGame(name, avoid) {
+    var r = await post({ what: "start", name: name, avoid: avoid });
+    return !r.ok || validQuestion(r.question) ? r : { ok: false, reason: "network" };
   }
-  var BANK = "subida:bank", loading = null;
-  function cleanBank(list) {
-    return (Array.isArray(list) ? list : []).map(function (x) {
-      var v = validateQuestion(x);
-      return v.ok ? Object.assign({ id: "s:" + v.value.q }, v.value) : null;
-    }).filter(Boolean);
-  }
-  function loadQuestions() {
-    return loading = loading || call(URL_ + "?what=questions").then(function (r) {
-      if (!r || !r.ok || !Array.isArray(r.questions)) throw new Error("bad answer");
-      try { localStorage.setItem(BANK, JSON.stringify(r.questions)); } catch (e) { /* private mode */ }
-      return cleanBank(r.questions);
-    }).catch(function () { loading = null; return null; }); // the next game tries again
-  }
-  async function questions(ms) {
-    if (!ready()) return [];
-    var list = await Promise.race([loadQuestions(), new Promise(function (r) { setTimeout(r, ms, null); })]);
-    if (list) return list;
-    try { return cleanBank(JSON.parse(localStorage.getItem(BANK))); } catch (e) { return []; }
+  async function answer(game, n, choice, ms) {
+    var r = await post({ what: "answer", game: game, n: n, choice: choice, ms: Math.round(ms) });
+    return !r.ok || r.result || validQuestion(r.next) ? r : { ok: false, reason: "network" };
   }
   async function topScores(n) {
     if (!ready()) throw new Error("no address");
@@ -146,9 +92,12 @@
     return r.scores.map(function (d) { return cleanEntry(d, d && d.runId); }).filter(Boolean).sort(byRank);
   }
 
+  // Left over from the version that kept questions and unsent scores on the device
+  try { localStorage.removeItem("subida:bank"); localStorage.removeItem("subida:pending"); } catch (e) { /* private mode */ }
+
   window.Store = {
-    init: init, questions: questions, saveScore: saveScore, topScores: topScores,
+    startGame: startGame, answer: answer, topScores: topScores,
     status: function () { return ready() ? "ready" : "none"; },
-    util: { NAME_MAX: NAME_MAX, cleanName: cleanName, nameKey: nameKey, validateQuestion: validateQuestion, cleanEntry: cleanEntry, byRank: byRank, bestPerPlayer: bestPerPlayer, newRunId: newRunId }
+    util: { cleanName: cleanName, nameKey: nameKey, cleanEntry: cleanEntry, byRank: byRank, bestPerPlayer: bestPerPlayer }
   };
 })();

@@ -1,45 +1,8 @@
-/* game.js: rules, scene and screens. Data comes from route.js, questions.js and art.js; storage from store.js. */
+/* game.js: scene and screens. Data comes from route.js and art.js. Questions, answers and scoring come from the script, through store.js. */
 const DEFAULT_STYLE = "cartaz"; // "cartaz", "pixel", "papel" or "burel"
 
-/* ================= rules (no page needed; tested in Node) ================= */
-const Rules = window.Rules = (function () {
-  "use strict";
-  const N = 10, LIMIT = 15000;
-
-  // Unbiased integer in 0..n-1: values above the last full multiple of n are thrown away.
-  function randomInt(n) {
-    const top = Math.floor(0x100000000 / n) * n, buf = new Uint32Array(1);
-    do crypto.getRandomValues(buf); while (buf[0] >= top);
-    return buf[0] % n;
-  }
-  // Fisher-Yates on a copy
-  function shuffle(list) {
-    const a = list.slice();
-    for (let i = a.length - 1; i > 0; i--) {
-      const j = randomInt(i + 1);
-      [a[i], a[j]] = [a[j], a[i]];
-    }
-    return a;
-  }
-  // n distinct questions, those not in `previous` (ids) first; option order shuffled too.
-  function draw(bank, n, previous) {
-    const byId = new Map(bank.map(q => [q.id, q]));
-    if (byId.size < n) throw new Error("O banco precisa de pelo menos " + n + " perguntas.");
-    const old = new Set(previous || []), all = shuffle([...byId.values()]);
-    const picked = all.filter(q => !old.has(q.id)).concat(all.filter(q => old.has(q.id))).slice(0, n);
-    return shuffle(picked).map(q => {
-      const order = shuffle([0, 1, 2, 3]);
-      return { id: q.id, q: q.q, info: q.info || "", options: order.map(i => q.options[i]), answer: order.indexOf(q.answer) };
-    });
-  }
-  // streak = right answers in a row, this one included
-  function score(right, elapsedMs, streak) {
-    if (!right || elapsedMs >= LIMIT) return 0;
-    const speed = Math.round(50 * (1 - Math.max(0, elapsedMs) / LIMIT));
-    return 100 + speed + 10 * (streak - 1);
-  }
-  return { N, LIMIT, randomInt, shuffle, draw, score };
-})();
+/* The same limits as QUESTIONS and LIMIT in apps-script/Codigo.gs */
+const Rules = window.Rules = { N: 10, LIMIT: 15000 };
 
 /* ================= scene ================= */
 const Scene = window.Scene = (function () {
@@ -326,7 +289,7 @@ const Scene = window.Scene = (function () {
   const day = iso => new Date(iso).toLocaleDateString("pt-PT", { day: "numeric", month: "short", year: "numeric" });
   const clockText = s => s < 60 ? s + " s" : Math.floor(s / 60) + " min " + (s % 60) + " s";
 
-  let screen = "start", overlay = null, run = null, armedAt = 0, saveState = "";
+  let screen = "start", overlay = null, run = null, armedAt = 0;
   let boardMode = "best", rows = null, opener = null;
 
   /* ---------- style ---------- */
@@ -418,12 +381,10 @@ const Scene = window.Scene = (function () {
   }
 
   /* ---------- a run ---------- */
-  // The sheet's questions when it has enough of them, otherwise the bundled reserve
-  async function bank() {
-    const sheet = await Store.questions(6000);
-    if (sheet.length >= N) return { list: sheet, version: "folha" };
-    return { list: (window.QUESTIONS || []).filter(q => U.validateQuestion(q).ok), version: String(window.QUESTIONS_VERSION || "").slice(0, 12) };
-  }
+  const START_FAIL = {
+    none: "O jogo ainda não está ligado às perguntas.", few: "Ainda não há perguntas suficientes para jogar.",
+    network: "Não foi possível ir buscar as perguntas. Confirma a ligação à internet e tenta de novo."
+  };
   let starting = false;
   async function begin() {
     if (starting) return;
@@ -433,17 +394,17 @@ const Scene = window.Scene = (function () {
     show(err, false);
     const b = $("startform").querySelector("button[type=submit]");
     starting = true; b.textContent = "A preparar a mochila…";
-    const { list, version } = await bank();
+    const r = await Store.startGame(name, box.get("last", []));
     starting = false; b.textContent = "Começar";
+    if (!r.ok) return fail(START_FAIL[r.reason] || START_FAIL.network);
     if (overlay) close();
-    let qs;
-    try { qs = Rules.draw(list, N, box.get("last", [])); } catch (e) { return fail("Ainda não há perguntas suficientes para jogar."); }
-    show(err, false); $("name").value = name; box.set("name", name); box.set("last", qs.map(q => q.id));
-    run = { id: U.newRunId(), name, qs, bank: version, i: 0, phase: "question", elapsed: 0, chosen: null, gained: 0, points: 0, correct: 0, streak: 0, ms: 0, entry: null };
+    $("name").value = name; box.set("name", name);
+    run = { id: r.game, name, q: r.question, asked: [], i: 0, phase: "question", elapsed: 0, chosen: null, points: 0, reply: null };
     clearToast(); Scene.place(0); go("play"); question(); Scene.begin();
   }
   function question() {
-    const q = run.qs[run.i];
+    const q = run.q;
+    run.asked.push(q.q); box.set("last", run.asked); // the next game prefers other questions
     $("play").classList.remove("fb"); $("play").scrollTop = 0;
     for (const id of ["verdict", "info", "next"]) show($(id), false);
     show($("clock"), true);
@@ -462,73 +423,73 @@ const Scene = window.Scene = (function () {
   function answer(i) { // i = option, or null when time ran out
     if (!run || run.phase !== "question" || (i !== null && performance.now() < armedAt)) return;
     if (run.elapsed >= LIMIT) i = null;
-    const q = run.qs[run.i], right = i === q.answer;
-    run.phase = "feedback"; run.chosen = i; run.elapsed = Math.min(run.elapsed, LIMIT); run.ms += run.elapsed;
-    run.streak = right ? run.streak + 1 : 0;
-    run.gained = Rules.score(right, run.elapsed, run.streak);
-    run.points += run.gained; if (right) run.correct++;
-    Scene.advance((run.i + 1) / N, right);
-    if (run.i === N - 1) finish();
+    run.chosen = i; run.elapsed = Math.min(run.elapsed, LIMIT);
+    check();
+  }
+  // Only the script knows the right answer, so every answer waits for it. The clock has already stopped.
+  async function check() {
+    const mine = run;
+    mine.phase = "checking";
+    [...$("options").children].forEach((b, i) => { b.disabled = true; b.classList.toggle("picked", i === mine.chosen); });
+    show($("next"), false); $("info").textContent = "A verificar a resposta…"; show($("info"), true);
+    const r = await Store.answer(mine.id, mine.i, mine.chosen, mine.elapsed);
+    if (run !== mine) return;
+    if (!r.ok) {
+      const gone = r.reason === "expired" || r.reason === "invalid";
+      mine.phase = gone ? "lost" : "retry";
+      $("info").textContent = gone ? "Esta partida expirou. Começa uma nova." : "Sem resposta do servidor. A tua resposta está guardada: tenta de novo.";
+      $("next").textContent = gone ? "Voltar ao início" : "Tentar de novo"; show($("next"), true);
+      armedAt = performance.now() + 300;
+      return;
+    }
+    mine.phase = "feedback"; mine.reply = r; mine.points = r.points;
+    Scene.advance((mine.i + 1) / N, r.correct);
+    if (r.result) finish();
     feedback();
   }
   function feedback() {
-    const q = run.qs[run.i], right = run.chosen === q.answer, v = $("verdict");
+    const q = run.q, r = run.reply, v = $("verdict");
     $("play").classList.add("fb"); $("play").scrollTop = 0; show($("clock"), false);
-    v.textContent = right ? "Certo! +" + run.gained + " pontos" : run.chosen === null ? "Acabou o tempo" : "Não é essa";
-    if (right && run.streak > 1) v.textContent += " (" + run.streak + " seguidas)";
-    v.style.color = right ? "var(--good)" : "var(--bad)"; show(v, true);
-    $("q").textContent = q.q; $("q").classList.add("long");
-    const btn = (i, cls, note) => { const b = el("button", null, cls); b.type = "button"; b.disabled = true; b.append(el("span", q.options[i]), el("small", note)); return b; };
-    const list = [btn(q.answer, "right", "Resposta certa")];
-    if (!right && run.chosen !== null) list.push(btn(run.chosen, "wrong", "A tua resposta"));
+    v.textContent = r.correct ? "Certo! +" + r.gained + " pontos" : run.chosen === null ? "Acabou o tempo" : "Não é essa";
+    if (r.correct && r.streak > 1) v.textContent += " (" + r.streak + " seguidas)";
+    v.style.color = r.correct ? "var(--good)" : "var(--bad)"; show(v, true);
+    $("q").classList.add("long");
+    const list = [];
+    if (run.chosen !== null) {
+      const b = el("button", null, r.correct ? "right" : "wrong"); b.type = "button"; b.disabled = true;
+      b.append(el("span", q.options[run.chosen]), el("small", r.correct ? "Resposta certa" : "A tua resposta")); list.push(b);
+    }
     $("options").replaceChildren(...list);
-    $("info").textContent = q.info; show($("info"), !!q.info);
-    $("next").textContent = run.i === N - 1 ? "Ver resultado" : "Continuar"; show($("next"), true);
+    $("info").textContent = r.info || ""; show($("info"), !!r.info);
+    $("next").textContent = r.result ? "Ver resultado" : "Continuar"; show($("next"), true);
     $("count").textContent = (run.i + 1) + " de " + N; $("pts").textContent = fmt(run.points) + " pts";
     armedAt = performance.now() + 700;
     v.focus({ preventScroll: true });
   }
+  function restart() { run = null; clearToast(); Scene.place(0); go("start"); }
   function next() {
-    if (!run || run.phase !== "feedback" || performance.now() < armedAt) return;
-    if (run.i === N - 1) { run.phase = "done"; go("result"); return result(); }
-    Object.assign(run, { i: run.i + 1, phase: "question", elapsed: 0, chosen: null, gained: 0 });
+    if (!run || performance.now() < armedAt) return;
+    if (run.phase === "retry") return check();
+    if (run.phase === "lost") return restart();
+    if (run.phase !== "feedback") return;
+    if (run.reply.result) { run.phase = "done"; go("result"); return result(); }
+    Object.assign(run, { q: run.reply.next, i: run.i + 1, phase: "question", elapsed: 0, chosen: null, reply: null });
     question();
   }
 
-  /* ---------- result and saving ---------- */
-  function finish() { // the entry exists as soon as the last answer is given
-    run.entry = {
-      name: run.name, points: run.points, correct: run.correct, total: N, seconds: Math.round(run.ms / 1000),
-      playedAt: new Date().toISOString().replace(/\.\d+Z$/, ".000Z"),
-      bank: run.bank, runId: run.id
-    };
-    box.set("results", [run.entry, ...box.get("results", []).filter(e => e && e.runId !== run.id)].slice(0, 50));
-    save();
-  }
-  async function save() {
-    const mine = run;
-    if (!mine || !mine.entry || mine.saved || mine.saving) return;
-    mine.saving = true; saveState = "saving"; drawSave();
-    const r = await Store.saveScore(mine.entry);
-    mine.saving = false; mine.saved = r.ok;
-    if (run !== mine) return;
-    saveState = r.ok ? "saved" : r.reason === "none" ? "off" : r.reason === "full" || r.reason === "invalid" ? "refused" : "later"; drawSave();
+  /* ---------- result: the script has already saved it with the last answer ---------- */
+  function finish() {
+    const e = run.reply.result;
+    run.entry = { name: run.name, points: e.points, correct: e.correct, total: e.total, seconds: e.seconds, playedAt: new Date().toISOString(), runId: run.id };
+    box.set("results", [run.entry, ...box.get("results", []).filter(x => x && x.runId !== run.id)].slice(0, 50));
   }
   function result() {
     const e = run.entry;
     $("rtitle").textContent = "Chegaste à Estrela, " + e.name + "!";
     $("rpoints").textContent = fmt(e.points);
     $("rdetail").textContent = "pontos, com " + e.correct + " de " + e.total + " respostas certas em " + clockText(e.seconds);
-    drawSave();
+    $("rsave").textContent = run.reply.result.saved ? "Pontuação guardada na classificação." : "A classificação está cheia. A pontuação ficou só neste dispositivo.";
   }
-  const SAVE_TEXT = {
-    saving: "A guardar a pontuação…", saved: "Pontuação guardada na classificação.",
-    later: "Não foi possível guardar agora. A pontuação fica neste dispositivo e é enviada quando voltares a abrir o jogo.",
-    off: "A classificação ainda não está ligada. A pontuação ficou só neste dispositivo.",
-    refused: "A classificação não aceitou esta pontuação. Ficou só neste dispositivo."
-  };
-  function drawSave() { $("rsave").textContent = SAVE_TEXT[saveState] || ""; show($("retry"), saveState === "later"); }
-  $("retry").onclick = save;
 
   /* ---------- leaderboard ---------- */
   let boardFail = "", boardCall = 0;
@@ -567,7 +528,7 @@ const Scene = window.Scene = (function () {
   /* ---------- wiring ---------- */
   $("startform").onsubmit = ev => { ev.preventDefault(); begin(); };
   $("next").onclick = next;
-  $("again").onclick = () => { if (run && run.saving) run.saving = false; run = null; clearToast(); Scene.place(0); go("start"); };
+  $("again").onclick = restart;
   $("tabbest").onclick = () => { boardMode = "best"; drawBoard(); };
   $("taball").onclick = () => { boardMode = "all"; drawBoard(); };
   document.querySelectorAll("[data-open]").forEach(b => { b.onclick = () => open(b.dataset.open); });
@@ -595,5 +556,4 @@ const Scene = window.Scene = (function () {
   buildProfile();
   $("name").value = box.get("name", "") || "";
   requestAnimationFrame(frame);
-  Store.init();
 })();
