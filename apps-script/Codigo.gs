@@ -1,4 +1,6 @@
 /**
+ * @OnlyCurrentDoc  (the script can only reach this spreadsheet)
+ *
  * Subida à Estrela: keeps the scores and the question bank in this spreadsheet.
  * Paste into Extensions > Apps Script, then Deploy > New deployment > Web app
  * (Execute as: Me, Who has access: Anyone).
